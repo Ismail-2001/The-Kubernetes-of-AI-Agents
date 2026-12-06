@@ -190,6 +190,7 @@ jobs:
           format: sarif
           output: trivy-image-${{ matrix.service }}.sarif
           severity: CRITICAL,HIGH
+          exit-code: "1"
           limit-severities-for-sarif: true
           cache-dir: /tmp/.trivy-cache
       - name: Upload SARIF

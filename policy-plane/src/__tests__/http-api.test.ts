@@ -67,6 +67,32 @@ describe("policy-plane HTTP /v1/data API", () => {
     expect(body.result.allow).toBe(true);
   });
 
+  it("accepts and forwards arbitrary claim values", async () => {
+    const claims = { tenant: "acme", metadata: { tier: 3 } };
+    const scope = nock(OPA_HOST)
+      .post("/v1/data/egaop/execution", (body) => {
+        const input = (body as { input: Record<string, unknown> }).input;
+        return JSON.stringify(input.claims) === JSON.stringify(claims);
+      })
+      .reply(200, { result: { allow: true, reason: "" } });
+
+    const res = await fetch(`${baseUrl}/v1/data/egaop/execution`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        input: {
+          subject: { namespace: "default", clearance: 2 },
+          action: "execute",
+          resource: { namespace: "default" },
+          claims,
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(scope.isDone()).toBe(true);
+  });
+
   it("returns deny with reason from OPA", async () => {
     nock(OPA_HOST)
       .post("/v1/data/egaop/execution")

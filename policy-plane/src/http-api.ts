@@ -28,7 +28,7 @@ const PolicyRequestSchema = z.object({
         .passthrough(),
       namespace: z.string().min(1).optional(),
       agentId: z.string().min(1).optional(),
-      claims: z.record(z.unknown()).optional(),
+      claims: z.record(z.string(), z.unknown()).optional(),
     })
     .passthrough(),
 });

@@ -103,6 +103,25 @@ describe("Zod validation schemas", () => {
         expect(result.data.namespace).toBe("default");
       }
     });
+
+    it("preserves opaque spec values and validates string metadata", () => {
+      const spec = { replicas: 3, template: { image: "agent:latest" } };
+      const result = CreateAgentSchema.safeParse({
+        name: "agent-1",
+        spec,
+        labels: { team: "platform" },
+        annotations: { owner: "sre" },
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.spec).toEqual(spec);
+      }
+      expect(CreateAgentSchema.safeParse({
+        name: "agent-1",
+        labels: { team: 3 },
+      }).success).toBe(false);
+    });
   });
 
   describe("RunAgentSchema", () => {

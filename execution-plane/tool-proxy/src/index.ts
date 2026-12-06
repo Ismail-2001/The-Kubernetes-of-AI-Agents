@@ -283,7 +283,7 @@ async function readResponseCapped(response: Response, maxBytes: number): Promise
     const reader = streamBody.getReader();
     const chunks: Uint8Array[] = [];
     let totalBytes = 0;
-    let reading = true;
+    const reading = true;
     try {
       while (reading) {
         const { done, value } = await reader.read();
