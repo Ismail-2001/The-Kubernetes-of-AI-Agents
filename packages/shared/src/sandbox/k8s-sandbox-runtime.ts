@@ -28,6 +28,7 @@ function getK8s(): K8sModule {
 
 interface K8sPodMetadata {
   name?: string;
+  labels?: Record<string, string>;
 }
 
 interface K8sPodStatus {
@@ -93,6 +94,7 @@ export class K8sSandboxRuntime {
           "egaop.agent.id": spec.agentId,
           "egaop.execution.id": spec.executionId,
           "egaop.plane": "execution",
+          "egaop.namespace": spec.namespace,
           "app.kubernetes.io/name": "sandbox-agent",
         },
         annotations: {

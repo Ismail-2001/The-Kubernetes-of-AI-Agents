@@ -1,0 +1,151 @@
+# =============================================================================
+# E-GAOP Staging Simulation Values (Kind / Local)
+# =============================================================================
+# Implements Staging Multi-Replica Topologies & Policies on Local Infrastructure
+
+global:
+  imageRegistry: ""
+  imageTag: latest
+  imagePullSecrets: []
+  storageClass: standard
+  serviceMonitorEnabled: false
+
+ingress:
+  enabled: true
+  className: nginx
+  adminHost: admin-staging.egaop.local
+  apiHost: api-staging.egaop.local
+  rateLimit: "200"
+
+externalSecrets:
+  enabled: true
+  sourceNamespace: external-secrets
+  sourceSecretName: egaop-source-secrets
+  refreshInterval: 1m
+
+vault:
+  enabled: false
+
+metricsServer:
+  enabled: false
+
+resourceQuota:
+  enabled: true
+  requests:
+    cpu: "10"
+    memory: 10Gi
+  limits:
+    cpu: "40"
+    memory: 24Gi
+
+# ─── Staging Multi-Replica Services (High Availability) ──────────────────────
+api-server:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+workflow-engine:
+  replicas: 2
+  sandboxIsolationLevel: "Enhanced"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+llm-router:
+  replicas: 2
+  rateLimitRpm: 60
+  anthropicBaseUrl: "https://api.anthropic.com"
+  ollamaBaseUrl: "http://localhost:11434"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+tool-proxy:
+  replicas: 2
+  rateLimitRpm: 120
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+secret-store:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+policy-plane:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+admin-console:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+memory-plane:
+  enabled: true
+  replicas: 1
+
+observability-plane:
+  enabled: false
+
+# ─── Staging Persistence Layer (Local StorageClass) ──────────────────────────
+postgresql:
+  enabled: true
+  auth:
+    password: "staging-postgres-password-24"
+  primary:
+    persistence:
+      enabled: true
+      storageClass: standard
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+      limits:
+        memory: 192Mi
+
+redis:
+  enabled: true
+  architecture: standalone
+  master:
+    persistence:
+      enabled: true
+      storageClass: standard
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 48Mi
+      limits:
+        memory: 96Mi
+
+# Disable standalone heavy Temporal inside staging — connect to shared cluster engine
+temporal:
+  enabled: false

@@ -9,7 +9,8 @@ const mockContainer = {
   remove: jest.fn().mockResolvedValue(undefined),
   inspect: jest.fn().mockResolvedValue({
     State: { Status: "running", Running: true, StartedAt: "2025-01-01T00:00:00Z" },
-    HostConfig: { NanoCpus: 1000000000 }
+    HostConfig: { NanoCpus: 1000000000 },
+    Config: { Labels: { "egaop.namespace": "default" } },
   }),
   wait: jest.fn().mockResolvedValue({ StatusCode: 0 }),
 };
@@ -119,6 +120,7 @@ describe("Sandbox Runtime", () => {
         expect(opts.HostConfig.NanoCpus).toBe(1000000000);
         expect(opts.HostConfig.SecurityOpt).toContain("no-new-privileges");
         expect(opts.HostConfig.Runtime).toBe("firecracker");
+        expect(opts.Labels["egaop.namespace"]).toBe("default");
         done();
       });
     });
@@ -134,6 +136,19 @@ describe("Sandbox Runtime", () => {
         done();
       });
     });
+
+    it("should reject cross-namespace status request fail-closed", (done) => {
+      mockContainer.inspect.mockResolvedValueOnce({
+        State: { Status: "running", Running: true, StartedAt: "2025-01-01T00:00:00Z" },
+        HostConfig: { NanoCpus: 1000000000 },
+        Config: { Labels: { "egaop.namespace": "other-tenant" } },
+      });
+      client.GetSandboxStatus({ sandbox_id: "other-box-123" }, (err: any, _response: any) => {
+        expect(err).not.toBeNull();
+        expect(err.code).toBe(grpc.status.NOT_FOUND);
+        done();
+      });
+    });
   });
 
   describe("TerminateSandbox", () => {
@@ -142,6 +157,30 @@ describe("Sandbox Runtime", () => {
         expect(err).toBeNull();
         expect(response.success).toBe(true);
         expect(mockContainer.remove).toHaveBeenCalledWith({ force: true });
+        done();
+      });
+    });
+
+    it("should reject cross-namespace terminate request fail-closed", (done) => {
+      mockContainer.inspect.mockResolvedValueOnce({
+        State: { Status: "running", Running: true, StartedAt: "2025-01-01T00:00:00Z" },
+        HostConfig: { NanoCpus: 1000000000 },
+        Config: { Labels: { "egaop.namespace": "other-tenant" } },
+      });
+      mockContainer.remove.mockClear();
+      client.TerminateSandbox({ sandbox_id: "other-box-123", reason: "testing" }, (err: any, response: any) => {
+        expect(err).toBeNull();
+        expect(response.success).toBe(false);
+        expect(mockContainer.remove).not.toHaveBeenCalled();
+        done();
+      });
+    });
+
+    it("should fail-closed if container does not exist or owner unresolvable", (done) => {
+      mockContainer.inspect.mockRejectedValueOnce(new Error("No such container"));
+      client.TerminateSandbox({ sandbox_id: "non-existent-box", reason: "testing" }, (err: any, response: any) => {
+        expect(err).toBeNull();
+        expect(response.success).toBe(false);
         done();
       });
     });

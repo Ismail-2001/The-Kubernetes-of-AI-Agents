@@ -1,4 +1,4 @@
-{{- if .Values.enabled }}
+{{- if and .Values.enabled (ne (.Values.hpa.enabled | toString) "false") }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

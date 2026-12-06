@@ -47,7 +47,8 @@ E-GAOP has been deployed to namespace: {{ .Release.Namespace }}
       --set llm-router.anthropicApiKey=sk-ant-...
 
     # Option B: External Secrets (production)
-    # Configure externalSecrets.vault.path in values-production.yaml
+    # Create the source Secret in external-secrets and configure
+    # externalSecrets.sourceNamespace/sourceSecretName in values-production.yaml
 
 ═══════════════════════════════════════════════════════════════════════════════
   SANDBOX ISOLATION

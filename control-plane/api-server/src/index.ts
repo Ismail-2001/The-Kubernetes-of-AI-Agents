@@ -68,7 +68,8 @@ let temporalClient: Client | null = null;
 
 async function getTemporalClient(): Promise<Client> {
   if (temporalClient) return temporalClient;
-  const address = process.env.TEMPORAL_ADDRESS || "temporal:7233";
+  const address = process.env.TEMPORAL_ADDRESS ||
+    (process.env.TEMPORAL_HOST ? `${process.env.TEMPORAL_HOST}:${process.env.TEMPORAL_PORT || "7233"}` : "temporal:7233");
   const connection = await Connection.connect({ address });
   const namespace = process.env.TEMPORAL_NAMESPACE || "egaop";
   temporalClient = new Client({ connection, namespace });
@@ -527,6 +528,13 @@ fastify.addHook("preHandler", async (request, reply) => {
 
 const API_VERSION = "v1";
 
+const CALLER_ROLES = new Set(["platform_admin", "namespace_admin", "developer", "viewer"]);
+
+export function resolveCallerRole(request: unknown): string {
+  const role = (request as { user?: { role?: unknown } } | undefined)?.user?.role;
+  return typeof role === "string" && CALLER_ROLES.has(role) ? role : "viewer";
+}
+
 function apiResponse<T>(data: T) {
   return { data, meta: { apiVersion: API_VERSION, traceId: crypto.randomUUID(), timestamp: new Date().toISOString() } };
 }
@@ -699,7 +707,8 @@ fastify.get("/api/agents/:id/executions", async (request) => {
 
 fastify.post("/api/agents/:id/run", async (request, reply) => {
   const { id } = request.params as { id: string };
-  const body = request.body as { input?: Record<string, unknown>; namespace?: string; resourceNamespace?: string; callerRole?: string } | undefined;
+  const body = request.body as { input?: Record<string, unknown>; namespace?: string; resourceNamespace?: string } | undefined;
+  const callerRole = resolveCallerRole(request);
 
   // Verify agent exists and extract configured model
   let agentFound = false;
@@ -743,7 +752,7 @@ fastify.post("/api/agents/:id/run", async (request, reply) => {
         executionId,
         namespace,
         resourceNamespace: body?.resourceNamespace ?? namespace,
-        callerRole: "namespace_admin",
+        callerRole,
         model: configuredModel,
         systemPrompt: body?.input?.systemPrompt as string | undefined,
         initialMessages: body?.input?.prompt

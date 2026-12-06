@@ -33,7 +33,7 @@ rules:
     resources: ["secrets"]
     verbs: ["get", "list", "watch"]
     resourceNames:
-      - {{ .Values.externalSecrets.sourceSecretName | default "egaop-source-secrets" }}
+      - {{ required "externalSecrets.sourceSecretName is required when externalSecrets.enabled=true" .Values.externalSecrets.sourceSecretName }}
 
 ---
 # ─── ClusterRoleBinding: bind ServiceAccount to ClusterRole ───────────────────

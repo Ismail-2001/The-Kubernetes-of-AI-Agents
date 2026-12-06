@@ -120,16 +120,17 @@ Environments: **staging** (no rules) + **production** (**Required reviewers = yo
 
 - [ ] Secrets + environments done
 
-## Step 6 — Phase C preview (I build this next — don't run yet)
+## Step 6 — Phase C: cluster + ingress (script ready — run AFTER Steps 1–5)
 
 ```bash
-# Sketch only — exact flags verified in Phase C
-az aks create -g egaop-rg -n egaop-aks --tier free \
-  --location eastus2 --node-count 1 \
-  --node-vm-size Standard_D2as_v5 --enable-node-public-ip
-# + Spot node pool (--priority Spot), ingress-nginx (hostNetwork → $0 LB),
-#   firewall/NSG 80/443 (AKS default already open), nip.io hosts
+bash infrastructure/azure/aks-cluster.sh
 ```
+
+Idempotent (re-run safe). Creates `egaop-rg` + `egaop-aks` (Free tier, Spot
+`Standard_D2as_v5` ×1, node public IP), registers the NSG 80/443 allows,
+installs helm if missing + ingress-nginx with `hostNetwork=true` /
+`service.type=ClusterIP` (**no Azure LB = $0 LB**), then prints your
+`NODE_IP.nip.io` hosts entry.
 
 Design decisions baked in:
 - **Spot node** = ~65% cheaper → credit lasts 2.5–3.5 months. Azure can evict

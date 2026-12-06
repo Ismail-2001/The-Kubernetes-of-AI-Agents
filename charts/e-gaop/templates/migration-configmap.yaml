@@ -16,4 +16,6 @@ data:
   006_must_change_password.sql: {{ .Files.Get "migrations/006_must_change_password.sql" | quote }}
   007_dead_letter_queue.sql: {{ .Files.Get "migrations/007_dead_letter_queue.sql" | quote }}
   008_agent_versions.sql: {{ .Files.Get "migrations/008_agent_versions.sql" | quote }}
+  009_audit_entries.sql: {{ .Files.Get "migrations/009_audit_entries.sql" | quote }}
+  010_hnsw_vector_index.sql: {{ .Files.Get "migrations/010_hnsw_vector_index.sql" | quote }}
 {{- end }}

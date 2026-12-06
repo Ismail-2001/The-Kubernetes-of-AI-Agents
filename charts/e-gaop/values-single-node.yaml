@@ -1,0 +1,210 @@
+# =============================================================================
+# E-GAOP Helm Values — AKS single-node (Azure for Students, 2 vCPU / 8 GiB)
+# =============================================================================
+# Usage (overlay ON TOP of the proven kind base):
+#
+#   helm upgrade --install egaop charts/e-gaop \
+#     -n egaop --create-namespace \
+#     -f charts/e-gaop/values-kind.yml \
+#     -f charts/e-gaop/values-single-node.yaml \
+#     --set ingress.adminHost=admin.<NODE_IP>.nip.io \
+#     --set ingress.apiHost=api.<NODE_IP>.nip.io \
+#     --set ingress.grpcHost=grpc.<NODE_IP>.nip.io
+#
+# Why an overlay: values-kind.yml is the battle-tested single-node config
+# (66 pods, actual use ~4.2 GiB). AKS D2as_v5 gives ~1.87 CPU / ~7.4 GiB
+# allocatable — kind's *requests* (5.6 CPU) would leave pods Pending.
+# This file cuts requests to steady-state size and disables HPAs.
+#
+# Sizing contract (checked by resourceQuota below — fail fast, not Pending):
+#   sum(requests.cpu) <= 1.9   sum(requests.memory) <= 7Gi
+#
+# GHCR images: public repo but check package visibility (Settings > Packages
+# > egaop > Change visibility > Public), or create ghcr-pull-secret:
+#   kubectl create secret docker-registry ghcr-pull-secret \
+#     -n egaop --docker-server=ghcr.io --docker-username=<user> --docker-password=<PAT>
+# =============================================================================
+
+global:
+  imageRegistry: ghcr.io
+  imagePullSecrets:
+    - name: ghcr-pull-secret
+  storageClass: ""            # AKS default (managed-csi) — portable default
+
+# nip.io resolves any IP prefix — replace 0.0.0.0 with --set (see header)
+ingress:
+  enabled: true
+  className: nginx
+  adminHost: admin.0.0.0.0.nip.io
+  apiHost: api.0.0.0.0.nip.io
+  grpcHost: grpc.0.0.0.0.nip.io
+  certManagerIssuer: ""
+  certManagerEmail: ""
+
+# --- capacity guardrails (single node) ---------------------------------------
+resourceQuota:
+  enabled: true
+  requests:
+    cpu: "1.9"
+    memory: 7Gi
+  limits:
+    cpu: "4"
+    memory: 8Gi
+  pods: "80"
+  services: "40"
+  persistentvolumeclaims: "20"
+  secrets: "80"
+  configmaps: "80"
+  containerDefaults:
+    cpu: 500m
+    memory: 512Mi
+    requestCpu: 25m
+    requestMemory: 64Mi
+  containerMax:
+    cpu: "2"
+    memory: 2Gi
+  containerMin:
+    cpu: 10m
+    memory: 16Mi
+  podMax:
+    cpu: "1.5"
+    memory: 3Gi
+
+# --- infrastructure right-sizing ---------------------------------------------
+postgresql:
+  primary:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+temporal:
+  server:
+    resources:
+      requests:
+        cpu: 75m
+        memory: 192Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+# --- single replica everywhere + HPAs off (HPA min=2 would double pods) ------
+opa:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+api-server:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 75m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+workflow-engine:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 75m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+llm-router:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 75m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+secret-store:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+
+tool-proxy:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+
+sandbox-runtime:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+policy-plane:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+
+admin-console:
+  replicas: 1
+  hpa:
+    enabled: false
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+
+# memory-plane / observability-plane: stay disabled (as in kind) — Prometheus +
+# Grafana + Loki + Tempo already cover the demo; re-enable when node is bigger.
+
+# --- backup: local PVC for now (MinIO S3 target lands next, see backup.s3) ---
+backup:
+  enabled: true
+  s3:
+    enabled: false

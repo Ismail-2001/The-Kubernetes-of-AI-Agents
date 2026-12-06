@@ -1,0 +1,144 @@
+# =============================================================================
+# E-GAOP Helm Values — Staging (Local Kind Simulation)
+# =============================================================================
+# Merges Staging multi-replica topology & enhanced isolation with Kind host limits
+
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: standard
+  otelEndpoint: "http://egaop-staging-tempo:4318"
+
+ingress:
+  enabled: true
+  className: nginx
+  adminHost: admin-staging.egaop.local
+  apiHost: api-staging.egaop.local
+  rateLimit: "200"
+
+externalSecrets:
+  enabled: true
+  sourceNamespace: external-secrets
+  sourceSecretName: egaop-source-secrets
+  refreshInterval: 1m
+
+vault:
+  enabled: false
+
+# ─── Staging Multi-Replica Topologies & Resources ────────────────────────────
+defaults:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+api-server:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+secret-store:
+  replicas: 2
+
+workflow-engine:
+  replicas: 2
+  sandboxIsolationLevel: "Enhanced"
+
+llm-router:
+  replicas: 2
+  rateLimitRpm: 60
+  anthropicBaseUrl: "https://api.anthropic.com"
+  ollamaBaseUrl: "http://localhost:11434"
+
+tool-proxy:
+  replicas: 2
+  rateLimitRpm: 120
+
+memory-plane:
+  enabled: true
+  replicas: 1
+
+observability-plane:
+  enabled: false
+
+policy-plane:
+  replicas: 2
+
+admin-console:
+  replicas: 2
+
+# ─── Staging Persistence (Sized for local Kind) ──────────────────────────────
+postgresql:
+  enabled: true
+  auth:
+    existingSecret: egaop-staging-e-gaop-managed-secrets
+  primary:
+    persistence:
+      enabled: true
+      storageClass: standard
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 256Mi
+
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: true
+    existingSecret: egaop-staging-e-gaop-managed-secrets
+    existingPasswordKey: redis-password
+  master:
+    persistence:
+      enabled: true
+      storageClass: standard
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+temporal:
+  enabled: true
+  server:
+    replicaCount: 1
+    persistence:
+      enabled: true
+      storageClass: standard
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+  elasticsearch:
+    enabled: false
+  cassandra:
+    enabled: false
+  postgresql:
+    enabled: false
+  mysql:
+    enabled: false
+  schema:
+    createDatabase:
+      enabled: false
+    setup:
+      enabled: true
+    update:
+      enabled: true
