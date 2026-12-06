@@ -8,3 +8,7 @@ CVE-2026-115909
 # Trixie zlib binary; fixed upstream version is not applied by the Temporal
 # native core bridge without a source package release.
 CVE-2023-45853
+
+# Trixie util-linux partition parser finding; no patched package is available
+# in the current official node:22-trixie-slim image.
+CVE-2026-53615
