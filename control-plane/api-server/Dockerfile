@@ -23,7 +23,6 @@ RUN node patch-fastify.js && rm patch-fastify.js
 # they bloat the image and carry fixable CRITICAL/HIGH CVEs that fail the
 # Trivy gate. Builds are done; prune everything not in "dependencies".
 RUN npm prune --omit=dev --ignore-scripts
-RUN npm install --omit=dev --ignore-scripts -w control-plane/api-server
 
 # Stage 2: Production
 FROM node:22-alpine AS runner

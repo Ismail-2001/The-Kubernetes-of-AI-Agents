@@ -675,8 +675,8 @@ resourceQuota:
     cpu: "10"
     memory: 10Gi
   limits:
-    cpu: "40"
-    memory: 24Gi
+    cpu: "64"
+    memory: 32Gi
   pods: "100"
   services: "50"
   persistentvolumeclaims: "20"

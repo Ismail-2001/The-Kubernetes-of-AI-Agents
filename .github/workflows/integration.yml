@@ -153,13 +153,17 @@ jobs:
       # ─── Create ESO Source Secret ────────────────────────────────────────────
       - name: Create ESO bootstrap secret
         run: |
+          JWT_SECRET="$(openssl rand -base64 48)"
+          ENCRYPTION_KEY="$(openssl rand -base64 48)"
+          POSTGRES_PASSWORD="$(openssl rand -base64 24)"
+          REDIS_PASSWORD="$(openssl rand -base64 24)"
           kubectl create secret generic egaop-source-secrets \
             -n external-secrets \
-            --from-literal=encryption-key="ci-test-encryption-key-32-chars-long!ci-test-encryption-key-32-chars-long!" \
-            --from-literal=jwt-secret="ci-test-jwt-secret-64-chars-long-for-testing-purposes-only-ci-test-jwt" \
-            --from-literal=database-url="postgresql://egaop:ci-test-postgres-pw-24ch!@egaop-postgresql:5432/egaop" \
-            --from-literal=postgres-password="ci-test-postgres-pw-24ch!" \
-            --from-literal=redis-password="ci-test-redis-password-24ch" \
+            --from-literal=encryption-key="${ENCRYPTION_KEY}" \
+            --from-literal=jwt-secret="${JWT_SECRET}" \
+            --from-literal=database-url="postgresql://egaop:${POSTGRES_PASSWORD}@egaop-postgresql:5432/egaop" \
+            --from-literal=postgres-password="${POSTGRES_PASSWORD}" \
+            --from-literal=redis-password="${REDIS_PASSWORD}" \
             --from-literal=openai-api-key="sk-dev-ci-test-openai-api-key-for-testing" \
             --from-literal=grafana-password="ci-grafana-secure-password-32ch!" \
             --from-literal=internal-service-token="ci-internal-service-token-48-characters-long!!ok" \
