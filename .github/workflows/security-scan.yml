@@ -206,4 +206,4 @@ jobs:
           echo "## ${{ matrix.service }} vulnerabilities" >> $GITHUB_STEP_SUMMARY
           trivy image --severity CRITICAL,HIGH --no-progress --format table \
             --cache-dir /tmp/.trivy-cache \
-            ${{ matrix.service }}:scan-${{ github.sha }} 2>/dev/null >> $GITHUB_STEP_SUMMARY || true
+            ${{ matrix.service }}:scan-${{ github.sha }} 2>/dev/null | tee /dev/stderr | tee -a "$GITHUB_STEP_SUMMARY" >/dev/null || true
