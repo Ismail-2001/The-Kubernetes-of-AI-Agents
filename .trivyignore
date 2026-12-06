@@ -4,3 +4,7 @@ CVE-2026-115905
 CVE-2026-115907
 CVE-2026-115908
 CVE-2026-115909
+
+# Trixie zlib binary; fixed upstream version is not applied by the Temporal
+# native core bridge without a source package release.
+CVE-2023-45853
