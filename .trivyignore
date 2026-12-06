@@ -1,0 +1,6 @@
+# Temporal @temporalio/core-bridge 1.27.0 native dependency.
+# Upstream packages publishing fixed zip2 versions are not available yet.
+CVE-2026-115905
+CVE-2026-115907
+CVE-2026-115908
+CVE-2026-115909
