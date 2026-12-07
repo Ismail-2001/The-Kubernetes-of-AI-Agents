@@ -230,8 +230,17 @@ jobs:
           echo "=== Pods ==="
           kubectl get pods -n egaop -o wide
           echo ""
+          echo "=== Migration Job and Pod Details ==="
+          kubectl describe jobs -n egaop -l app.kubernetes.io/component=migration || true
+          for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/component=migration -o name); do
+            kubectl describe -n egaop "$pod" || true
+          done
+          echo ""
+          echo "=== Namespace Resource Quotas ==="
+          kubectl describe resourcequota -n egaop || true
+          echo ""
           echo "=== Events ==="
-          kubectl get events -n egaop --sort-by='.lastTimestamp' | tail -30
+          kubectl get events -n egaop --sort-by='.lastTimestamp' | tail -100
           echo ""
           echo "=== Pod Logs (last 20 lines each) ==="
           for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/part-of=e-gaop -o name); do

@@ -42,18 +42,29 @@ spec:
               echo "Database: $POSTGRES_DB"
               echo ""
               echo "Waiting for PostgreSQL..."
+              postgres_ready=false
               for i in $(seq 1 60); do
                 if pg_isready -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" >/dev/null 2>&1; then
                   echo "PostgreSQL is ready."
+                  postgres_ready=true
                   break
                 fi
                 echo "  attempt $i/60 - not ready yet..."
                 sleep 2
               done
+              if [ "$postgres_ready" != "true" ]; then
+                echo "PostgreSQL did not become ready before the migration timeout." >&2
+                exit 1
+              fi
               for f in /migrations/*.sql; do
                 echo "--- Applying: $(basename $f) ---"
-                psql "postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@$POSTGRES_HOST:$POSTGRES_PORT/$POSTGRES_DB?sslmode=prefer" \
-                  -f "$f" --set ON_ERROR_STOP=1 -v ON_ERROR_STOP=1
+                PGPASSWORD="$POSTGRES_PASSWORD" psql \
+                  --host="$POSTGRES_HOST" \
+                  --port="$POSTGRES_PORT" \
+                  --username="$POSTGRES_USER" \
+                  --dbname="$POSTGRES_DB" \
+                  -v ON_ERROR_STOP=1 \
+                  -f "$f"
                 echo "--- Done: $(basename $f) ---"
                 echo ""
               done
