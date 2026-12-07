@@ -12,7 +12,7 @@ process.env.JWT_SECRET = "test-secret-key-that-is-long-enough-for-validation-32c
 process.env.NODE_ENV = "test";
 process.env.LOG_LEVEL = "silent";
 
-import { fastify } from "../index";
+import { fastify, resolveCallerRole } from "../index";
 import { signJWT } from "@e-gaop/shared";
 
 jest.setTimeout(20000);
@@ -139,6 +139,17 @@ beforeEach(() => {
 });
 
 describe("P1-1 REST authz fail-closed contract", () => {
+  it("derives caller role from verified JWT claims instead of request body", () => {
+    expect(resolveCallerRole({ user: { role: "developer" } })).toBe("developer");
+    expect(resolveCallerRole({ user: { role: "platform_admin" } })).toBe("platform_admin");
+  });
+
+  it("fails closed to viewer for missing or invalid caller roles", () => {
+    expect(resolveCallerRole({ user: { role: "namespace_admin" } })).toBe("namespace_admin");
+    expect(resolveCallerRole({ user: { role: "owner" } })).toBe("viewer");
+    expect(resolveCallerRole({})).toBe("viewer");
+  });
+
   it("unauthenticated mutation is rejected and never reaches the handler", async () => {
     const res = await fastify.inject({
       method: "POST",

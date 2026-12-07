@@ -40,13 +40,13 @@ not listed should be assumed absent, not merely undocumented.
 | Memory plane gRPC route: fail-closed service-token check | `memory-plane/src/service-token.ts` (P1-4) |
 | NetworkPolicy default-deny + explicit per-service egress/ingress | `charts/e-gaop/templates/networkpolicy.yaml` |
 | Compose sandbox network pinned to 172.30.0.0/16; tool-proxy allowlisted to it | `docker-compose.yml` (P1-2) |
+| Sandbox ownership persistence: container/pod label metadata (`egaop.namespace`) + driver inspection fallback; cross-namespace or unresolvable status/terminate strictly rejected fail-closed | `execution-plane/sandbox-runtime/src/index.ts`, `docker-driver.ts`, `sandbox-driver-k8s.ts` |
 
 ## Known gaps (residual risk - accepted, documented)
 
 | Gap | Risk | Notes |
 |-----|------|-------|
 | gRPC namespace scoping relies on self-asserted `x-egaop-namespace` metadata | Medium | Handler-level enforcement is fail-closed (missing/malformed → INVALID_ARGUMENT; body namespace cannot override metadata; AgentService/MemoryService/RuntimeService all scope by metadata). Residual: under the shared service token any authenticated mesh member can assert any namespace. A signed per-service identity (SPIFFE-style) would close this; redesign documented in FAANG-AUDIT-REPORT follow-ups. |
-| Sandbox namespace-ownership map is in-memory per pod | Low | Cross-namespace status/terminate rejected while the creating pod lives; a restart clears associations (fail-open to unauthenticated-container ops only, still inside the mesh token boundary). |
 | mTLS client-cert verification disabled | Medium | `@grpc/grpc-js` upstream issue; server can request certs but does not verify. See SECURITY.md. |
 | Tool-proxy auth to serpapi relies on query param | Low | Header injection kept for other tools. |
 | REST secret-store check-then-use race | Low | Single-instance deployments only affected. |

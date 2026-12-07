@@ -158,16 +158,16 @@ export const RefreshTokenSchema = z.object({
 export const CreateAgentSchema = z.object({
   name: z.string().min(1, "Agent name is required").max(253),
   namespace: z.string().min(1).max(253).default("default"),
-  spec: z.record(z.unknown()).optional(),
-  labels: z.record(z.string()).optional(),
-  annotations: z.record(z.string()).optional(),
+  spec: z.record(z.string(), z.unknown()).optional(),
+  labels: z.record(z.string(), z.string()).optional(),
+  annotations: z.record(z.string(), z.string()).optional(),
 });
 
 export const UpdateAgentSchema = z.object({
   namespace: z.string().min(1).max(253).optional(),
-  spec: z.record(z.unknown()).optional(),
-  labels: z.record(z.string()).optional(),
-  annotations: z.record(z.string()).optional(),
+  spec: z.record(z.string(), z.unknown()).optional(),
+  labels: z.record(z.string(), z.string()).optional(),
+  annotations: z.record(z.string(), z.string()).optional(),
 }).refine((obj) => Object.keys(obj).length > 0, "At least one field must be provided");
 
 export const RunAgentSchema = z.object({

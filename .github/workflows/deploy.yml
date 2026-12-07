@@ -87,16 +87,6 @@ jobs:
           mkdir -p ~/.ssh
           ssh-keyscan -H ${{ secrets.STAGING_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Build and push migrate image
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ${{ env.REGISTRY }} -u ${{ github.actor }} --password-stdin
-          docker build \
-            -t ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/migrate:${{ env.IMAGE_TAG }} \
-            -t ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/migrate:latest \
-            -f infrastructure/migrate/Dockerfile .
-          docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/migrate:${{ env.IMAGE_TAG }}
-          docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}/migrate:latest
-
       - name: Sync source to staging
         run: |
           rsync -avz --delete \
@@ -123,6 +113,8 @@ jobs:
           NODE_ENV=staging
           POSTGRES_USER=egaop
           POSTGRES_DB=egaop
+          STAGING_POSTGRES_PASSWORD=${{ secrets.STAGING_POSTGRES_PASSWORD }}
+          STAGING_REDIS_PASSWORD=${{ secrets.STAGING_REDIS_PASSWORD }}
           POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
           JWT_SECRET=${{ secrets.JWT_SECRET }}
           EGAOP_MASTER_ENCRYPTION_KEY=${{ secrets.EGAOP_MASTER_ENCRYPTION_KEY }}

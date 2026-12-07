@@ -18,8 +18,28 @@ env:
   BACKUP_RETENTION_DAYS: 30
 
 jobs:
+  guard:
+    name: Check SSH secrets
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - id: check
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY || secrets.PRODUCTION_SSH_KEY }}
+        run: |
+          if [ -n "$SSH_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "No STAGING_SSH_KEY or PRODUCTION_SSH_KEY secret configured - nothing to back up yet, skipping."
+          fi
+
   backup:
     name: Create Backup
+    needs: guard
+    if: needs.guard.outputs.configured == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
 

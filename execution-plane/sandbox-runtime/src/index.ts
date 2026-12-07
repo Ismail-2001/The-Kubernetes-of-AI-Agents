@@ -70,9 +70,29 @@ const server = new grpc.Server({
 });
 
 // Sandbox ownership: sandbox_id -> creating caller's namespace (from call metadata).
-// Cross-namespace status/terminate is rejected fail-closed. In-memory per-pod; a
-// restart clears associations (documented residual in THREAT-MODEL.md).
+// Persistent across pod churn & multi-replica HPA:
+// 1. In-memory fast cache (sandboxNamespaces)
+// 2. Underlying driver inspection fallback (Docker labels / K8s pod labels)
+// Cross-namespace or unresolvable status/terminate is rejected fail-closed.
 const sandboxNamespaces = new Map<string, string>();
+
+async function resolveSandboxNamespace(sandboxId: string): Promise<string | null> {
+  const local = sandboxNamespaces.get(sandboxId);
+  if (local) return local;
+
+  if (typeof sandboxDriver.getSandboxNamespace === "function") {
+    try {
+      const driverNs = await sandboxDriver.getSandboxNamespace(sandboxId);
+      if (driverNs) {
+        sandboxNamespaces.set(sandboxId, driverNs);
+        return driverNs;
+      }
+    } catch (err) {
+      logger.warn({ sandboxId, err: err instanceof Error ? err.message : String(err) }, "Failed to resolve sandbox namespace from driver");
+    }
+  }
+  return null;
+}
 
 server.addService(runtimeService.service, {
   CreateSandbox: async (call: grpc.ServerUnaryCall<Record<string, unknown>, Record<string, unknown>>, callback: grpc.sendUnaryData<Record<string, unknown>>) => {
@@ -146,8 +166,13 @@ server.addService(runtimeService.service, {
     }
 
     try {
-      const owner = sandboxNamespaces.get(sandbox_id as string);
-      if (owner !== undefined && owner !== callerNs) {
+      const owner = await resolveSandboxNamespace(sandbox_id as string);
+      if (owner === null) {
+        logger.warn({ sandbox_id, callerNs }, "Terminate rejected: sandbox not found or owner unresolvable");
+        callback(null, { success: false });
+        return;
+      }
+      if (owner !== callerNs) {
         logger.warn({ sandbox_id, owner, callerNs }, "Cross-namespace terminate rejected");
         callback(null, { success: false });
         return;
@@ -185,9 +210,9 @@ server.addService(runtimeService.service, {
       callback({ code: grpc.status.INVALID_ARGUMENT, message: msg } as never);
       return;
     }
-    const owner = sandboxNamespaces.get(sandbox_id as string);
-    if (owner !== undefined && owner !== callerNs) {
-      logger.warn({ sandbox_id, owner, callerNs }, "Cross-namespace status rejected");
+    const owner = await resolveSandboxNamespace(sandbox_id as string);
+    if (owner === null || owner !== callerNs) {
+      logger.warn({ sandbox_id, owner, callerNs }, "Cross-namespace or unknown sandbox status rejected");
       callback({ code: grpc.status.NOT_FOUND, message: "Sandbox not found" } as never);
       return;
     }

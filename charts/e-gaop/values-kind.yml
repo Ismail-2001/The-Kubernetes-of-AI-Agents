@@ -656,7 +656,7 @@ temporal:
 
 opa:
   enabled: true
-  replicas: 2
+  replicas: 1
   hpa:
     enabled: false
 
@@ -675,8 +675,8 @@ resourceQuota:
     cpu: "10"
     memory: 10Gi
   limits:
-    cpu: "40"
-    memory: 24Gi
+    cpu: "64"
+    memory: 32Gi
   pods: "100"
   services: "50"
   persistentvolumeclaims: "20"
@@ -751,7 +751,8 @@ tempo:
       memory: 512Mi
 
 api-server:
-  replicas: 2
+  # One replica per service keeps the single-node CI Kind cluster schedulable.
+  replicas: 1
   tls:
     certManager:
       enabled: true
@@ -763,7 +764,7 @@ api-server:
       memory: 256Mi
 
 workflow-engine:
-  replicas: 5
+  replicas: 1
   tls:
     certManager:
       enabled: true
@@ -777,7 +778,7 @@ workflow-engine:
       memory: 512Mi
 
 llm-router:
-  replicas: 2
+  replicas: 1
   tls:
     certManager:
       enabled: true
@@ -789,7 +790,7 @@ llm-router:
       memory: 256Mi
 
 secret-store:
-  replicas: 3
+  replicas: 1
   tls:
     certManager:
       enabled: true
@@ -801,7 +802,7 @@ secret-store:
       memory: 128Mi
 
 tool-proxy:
-  replicas: 3
+  replicas: 1
   tls:
     certManager:
       enabled: true
@@ -813,7 +814,7 @@ tool-proxy:
       memory: 128Mi
 
 sandbox-runtime:
-  replicas: 6
+  replicas: 1
   tls:
     certManager:
       enabled: true
@@ -834,7 +835,7 @@ observability-plane:
   enabled: false
 
 policy-plane:
-  replicas: 2
+  replicas: 1
   tls:
     certManager:
       enabled: true
@@ -846,7 +847,7 @@ policy-plane:
       memory: 128Mi
 
 admin-console:
-  replicas: 6
+  replicas: 1
   tls:
     certManager:
       enabled: true

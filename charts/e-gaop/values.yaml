@@ -36,6 +36,9 @@ serviceAccount:
 # templates/secrets.yaml renders a managed Secret directly from .Values.secrets.
 externalSecrets:
   enabled: false
+  sourceNamespace: external-secrets
+  sourceSecretName: egaop-source-secrets
+  refreshInterval: 1m
   vault:
     address: "http://vault:8200"
     path: "secret/data/egaop"

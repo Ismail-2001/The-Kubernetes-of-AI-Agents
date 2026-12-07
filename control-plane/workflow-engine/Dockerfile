@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM node:22-slim AS builder
+FROM node:22-trixie-slim AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -19,11 +19,13 @@ COPY control-plane/workflow-engine/tsconfig.json ./control-plane/workflow-engine
 COPY control-plane/workflow-engine/src/ ./control-plane/workflow-engine/src/
 
 RUN npm run build -w control-plane/workflow-engine
+RUN npm prune --omit=dev --ignore-scripts
 
 # Stage 2: Production
-FROM node:22-slim AS runner
+FROM node:22-trixie-slim AS runner
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 1001 egaop && useradd --uid 1001 --gid 1001 --shell /bin/false egaop
 COPY --from=builder /app/control-plane/workflow-engine/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules

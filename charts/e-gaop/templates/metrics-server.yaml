@@ -1,3 +1,4 @@
+{{- if .Values.metricsServer.enabled }}
 # metrics-server for Kind: kubelet serves self-signed certs on :10250.
 # Without --kubelet-insecure-tls the API server cannot scrape node metrics
 # and every HPA stays <unknown>.
@@ -195,3 +196,4 @@ spec:
     namespace: kube-system
   version: v1beta1
   versionPriority: 100
+{{- end }}

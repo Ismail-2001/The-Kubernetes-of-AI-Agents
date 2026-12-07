@@ -24,6 +24,7 @@ RUN addgroup --system --gid 1001 egaop && adduser --system --uid 1001 egaop
 COPY --from=builder /app/memory-plane/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/memory-plane/package.json ./
+COPY api/proto/ /api/proto/
 RUN rm -rf node_modules/@e-gaop/shared
 COPY --from=builder /app/packages/shared ./node_modules/@e-gaop/shared
 RUN cp -r node_modules/@e-gaop/shared/node_modules/* node_modules/ 2>/dev/null; rm -rf node_modules/@e-gaop/shared/node_modules

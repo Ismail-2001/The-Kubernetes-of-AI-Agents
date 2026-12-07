@@ -9,13 +9,13 @@ if (process.env.NODE_ENV !== "test") {
 
 import path from "path";
 import http from "http";
-import https from "https";
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 import pino from "pino";
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions/completions";
 import CircuitBreaker from "opossum";
+import { Agent } from "undici";
 import { countTokensForModel } from "./tokens.js";
 import { detectPromptInjection, scanMessagesForInjection } from "./prompt-injection.js";
 import { RateLimiter, extractNamespace, getServerCredentials, createNamespaceServerInterceptor, createServiceTokenServerInterceptor, createTraceServerInterceptor, AsyncSemaphore } from "@e-gaop/shared";
@@ -138,10 +138,7 @@ const FALLBACK_CHAIN = process.env.LLM_FALLBACK_CHAIN
   ? process.env.LLM_FALLBACK_CHAIN.split(",")
   : ["gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"];
 
-// ─── HTTP keep-alive agent for connection reuse ───────────────────────────
-
-const llmHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 50 });
-const llmHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 50 });
+const llmDispatcher = new Agent({ connections: 50 });
 
 // ─── Concurrency Semaphore ─────────────────────────────────────────────────
 
@@ -246,7 +243,7 @@ if (OPENAI_API_KEY) {
     baseURL: OPENAI_BASE_URL,
     timeout: parseInt(process.env.LLM_TIMEOUT_MS || "30000", 10),
     maxRetries: parseInt(process.env.LLM_MAX_RETRIES || "5", 10),
-    httpAgent: OPENAI_BASE_URL.startsWith("https") ? llmHttpsAgent : llmHttpAgent,
+    fetchOptions: { dispatcher: llmDispatcher },
   });
 }
 
@@ -644,7 +641,7 @@ async function callOpenAIProvider(
     throw new Error("OpenAI client not configured");
   }
   const openaiModel = MODEL_TO_OPENAI[model] ?? model;
-  return retryWithBackoff(async () => {
+  const response = await retryWithBackoff(async () => {
     const openaiTools = toolDefinitions?.map((td) => ({
       type: "function" as const,
       function: {
@@ -669,26 +666,32 @@ async function callOpenAIProvider(
       },
       { signal }
     );
+    return response;
+  }, 3, 1000);
 
-    const choice = response.choices[0];
-    if (!choice) {
-      throw new LLM400Error("Empty response from model", { statusCode: 0, model });
+  const choice = response.choices[0];
+  if (!choice) {
+    throw new LLM400Error("Empty response from model", { statusCode: 0, model });
+  }
+
+  const msg = choice.message;
+  const toolCalls: ToolCallResult[] = (msg.tool_calls || []).map((tc) => {
+    if (tc.type !== "function") {
+      throw new Error(`Unsupported OpenAI custom tool call: ${tc.custom.name}`);
     }
-
-    const msg = choice.message;
-    const toolCalls: ToolCallResult[] = (msg.tool_calls || []).map((tc) => ({
+    return {
       id: tc.id,
       name: tc.function.name,
       arguments: tc.function.arguments,
-    }));
-
-    return {
-      content: msg.content,
-      toolCalls,
-      model,
-      usage: response.usage ?? { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
     };
-  }, 3, 1000);
+  });
+
+  return {
+    content: msg.content,
+    toolCalls,
+    model,
+    usage: response.usage ?? { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+  };
 }
 
 const openaiBreaker = createProviderBreaker("openai", callOpenAIProvider as (...args: unknown[]) => Promise<unknown>);
@@ -1229,6 +1232,7 @@ if (process.env.NODE_ENV !== "test") {
     rateLimiter.dispose();
     server.tryShutdown(async () => {
       healthServer.close();
+      await llmDispatcher.close();
       await shutdownTracing();
       logger.info("LLM Router shut down");
       process.exit(0);

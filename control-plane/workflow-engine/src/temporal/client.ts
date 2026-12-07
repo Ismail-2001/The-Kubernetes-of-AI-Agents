@@ -34,7 +34,8 @@ interface TemporalConnectionOptions {
 async function getConnection(): Promise<Connection> {
   if (connectionInstance) return connectionInstance;
 
-  const address = process.env.TEMPORAL_ADDRESS || "localhost:7233";
+  const address = process.env.TEMPORAL_ADDRESS ||
+    (process.env.TEMPORAL_HOST ? `${process.env.TEMPORAL_HOST}:${process.env.TEMPORAL_PORT || "7233"}` : "localhost:7233");
   const options: TemporalConnectionOptions = { address };
 
   // Add mTLS if configured

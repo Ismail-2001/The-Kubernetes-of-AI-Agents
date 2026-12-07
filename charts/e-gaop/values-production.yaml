@@ -57,18 +57,15 @@ admin-console:
 # ─── External Secrets Operator (required in production) ─────────────────────
 externalSecrets:
   enabled: true
-  vault:
-    address: "https://vault.egaop.io:8200"  # Replace with actual Vault address
-    path: "secret/data/egaop"
-    kubernetesMountPath: "kubernetes"
-    kubernetesRole: "egaop"
-    secretsPath: "secret/data/egaop"
+  sourceNamespace: external-secrets
+  sourceSecretName: egaop-source-secrets
+  refreshInterval: 1m
 
 # ─── Redis HA (Sentinel) ────────────────────────────────────────────────────
 redis:
   architecture: replication
   auth:
-    existingSecret: egaop-redis-credentials
+    existingSecret: egaop-e-gaop-managed-secrets
     existingSecretPasswordKey: redis-password
   sentinel:
     enabled: true
@@ -84,10 +81,10 @@ redis:
 # ─── PostgreSQL HA ──────────────────────────────────────────────────────────
 postgresql:
   auth:
-    existingSecret: egaop-postgres-credentials
+    existingSecret: egaop-e-gaop-managed-secrets
     secretKeys:
       adminPasswordKey: postgres-password
-      userPasswordKey: password
+      userPasswordKey: postgres-password
   primary:
     persistence:
       size: 50Gi

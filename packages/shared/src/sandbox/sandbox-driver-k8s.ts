@@ -47,6 +47,19 @@ export class K8sSandboxDriver implements SandboxDriver {
     }
   }
 
+  async getSandboxNamespace(sandboxId: string): Promise<string | null> {
+    await this.ensure();
+    try {
+      const read = await this.runtime!.getApi().readNamespacedPod({
+        namespace: process.env.K8S_NAMESPACE || "egaop",
+        name: sandboxId,
+      });
+      return (read.metadata?.labels as Record<string, string> | undefined)?.["egaop.namespace"] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async health(): Promise<boolean> {
     await this.ensure();
     try {

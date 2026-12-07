@@ -87,9 +87,15 @@ export class MemoryPlaneRepository {
   async searchSimilar(
     namespace: string,
     embedding: number[],
-    topK: number = 10
+    topK: number = 10,
+    efSearch?: number
   ): Promise<SearchResult[]> {
     const embeddingArray = `[${embedding.join(",")}]`;
+
+    const ef = efSearch ?? parseInt(process.env.HNSW_EF_SEARCH || "0", 10);
+    if (ef > 0) {
+      await this.pool.query(`SET hnsw.ef_search = ${Math.min(ef, 1000)}`);
+    }
 
     const result = await this.pool.query(
       `SELECT id, namespace, agent_id, key, value, embedding, created_at, updated_at, expires_at,

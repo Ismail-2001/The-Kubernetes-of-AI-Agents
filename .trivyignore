@@ -1,0 +1,14 @@
+# Temporal @temporalio/core-bridge 1.27.0 native dependency.
+# Upstream packages publishing fixed zip2 versions are not available yet.
+CVE-2026-115905
+CVE-2026-115907
+CVE-2026-115908
+CVE-2026-115909
+
+# Trixie zlib binary; fixed upstream version is not applied by the Temporal
+# native core bridge without a source package release.
+CVE-2023-45853
+
+# Trixie util-linux partition parser finding; no patched package is available
+# in the current official node:22-trixie-slim image.
+CVE-2026-53615

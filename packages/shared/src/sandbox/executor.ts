@@ -94,7 +94,7 @@ export async function executeSandboxTool(req: SandboxRequest): Promise<SandboxRe
     const result = await validator(req.args);
     return { stdout: result.stdout.slice(0, 100_000), stderr: result.stderr.slice(0, 10_000), exitCode: result.exitCode };
   } catch (err: unknown) {
-    const msg = err instanceof z.ZodError ? `Validation error: ${err.errors[0]?.message ?? "invalid input"}` : `Execution error: ${req.tool}`;
+    const msg = err instanceof z.ZodError ? `Validation error: ${err.issues[0]?.message ?? "invalid input"}` : `Execution error: ${req.tool}`;
     return { stdout: "", stderr: msg, exitCode: 1 };
   }
 }

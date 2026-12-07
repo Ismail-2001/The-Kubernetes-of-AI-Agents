@@ -9,6 +9,7 @@ export interface SandboxDriver {
   createSandbox(spec: SandboxSpec): Promise<SandboxResult>;
   terminateSandbox(sandboxId: string): Promise<boolean>;
   getSandboxStatus(sandboxId: string): Promise<{ status: string; cpu: number; memory: number; startedAt: Date | null }>;
+  getSandboxNamespace?(sandboxId: string): Promise<string | null>;
   health(): Promise<boolean>;
   cleanup?(): Promise<void>;
 }

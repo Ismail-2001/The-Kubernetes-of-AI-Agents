@@ -8,8 +8,7 @@ COPY packages/shared/ ./packages/shared/
 COPY control-plane/api-server/package.json ./control-plane/api-server/
 COPY api/proto/ ./api/proto/
 
-RUN npm install --ignore-scripts
-RUN npm run build -w packages/shared
+RUN npm install --ignore-scripts && npm run build -w packages/shared
 
 COPY control-plane/api-server/tsconfig.json ./control-plane/api-server/
 COPY control-plane/api-server/src/ ./control-plane/api-server/src/
@@ -39,8 +38,10 @@ COPY --from=builder /app/api/proto /api/proto
 # npm/npx are build-time tools; this image only runs prebuilt JS. Dropping npm's
 # bundled transitive deps removes fixable CVEs that fail the Trivy image gate.
 RUN rm -rf /usr/local/lib/node_modules/npm && rm -f /usr/local/bin/npm /usr/local/bin/npx
-USER egaop
+# Numeric UID for the non-root runtime user (egaop, gid 1001) so the id
+# resolves on any host/tooling that inspects the image.
+USER 1001
 EXPOSE 50051 3001 15051
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:15051/healthz', r => { process.exit(r.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"
+  CMD ["node", "-e", "require('http').get('http://localhost:15051/healthz', r => { process.exit(r.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"]
 CMD ["node", "dist/index.js"]

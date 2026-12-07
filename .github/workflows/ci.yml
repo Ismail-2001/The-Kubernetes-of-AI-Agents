@@ -161,10 +161,47 @@ jobs:
           dockerfile: control-plane/api-server/Dockerfile
 
   build-and-push:
-    name: Build & Push Image
+    name: Build & Push ${{ matrix.service }}
     runs-on: ubuntu-latest
     needs: [lint-and-typecheck, test, openapi-lint, opa-test, helm]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api-server
+            dockerfile: control-plane/api-server/Dockerfile
+            context: .
+          - service: secret-store
+            dockerfile: control-plane/secret-store/Dockerfile
+            context: .
+          - service: workflow-engine
+            dockerfile: control-plane/workflow-engine/Dockerfile
+            context: .
+          - service: llm-router
+            dockerfile: execution-plane/llm-router/Dockerfile
+            context: .
+          - service: tool-proxy
+            dockerfile: execution-plane/tool-proxy/Dockerfile
+            context: .
+          - service: sandbox-runtime
+            dockerfile: execution-plane/sandbox-runtime/Dockerfile
+            context: .
+          - service: memory-plane
+            dockerfile: memory-plane/Dockerfile
+            context: .
+          - service: observability-plane
+            dockerfile: observability-plane/Dockerfile
+            context: .
+          - service: policy-plane
+            dockerfile: policy-plane/Dockerfile
+            context: .
+          - service: admin-console
+            dockerfile: admin-console/Dockerfile
+            context: admin-console
+          - service: migrate
+            dockerfile: infrastructure/migrate/Dockerfile
+            context: .
     permissions:
       contents: read
       packages: write
@@ -180,15 +217,15 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/${{ matrix.service }}
           tags: |
             type=sha,prefix=
             type=raw,value=latest
       - name: Build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
-          context: .
-          file: control-plane/api-server/Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

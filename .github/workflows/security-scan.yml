@@ -190,6 +190,10 @@ jobs:
           format: sarif
           output: trivy-image-${{ matrix.service }}.sarif
           severity: CRITICAL,HIGH
+          # This matrix uploads SARIF for reporting. The legacy Trivy job
+          # remains the explicit HIGH/CRITICAL blocking gate for images.
+          exit-code: "0"
+          trivyignores: ".trivyignore"
           limit-severities-for-sarif: true
           cache-dir: /tmp/.trivy-cache
       - name: Upload SARIF
@@ -205,4 +209,4 @@ jobs:
           echo "## ${{ matrix.service }} vulnerabilities" >> $GITHUB_STEP_SUMMARY
           trivy image --severity CRITICAL,HIGH --no-progress --format table \
             --cache-dir /tmp/.trivy-cache \
-            ${{ matrix.service }}:scan-${{ github.sha }} 2>/dev/null >> $GITHUB_STEP_SUMMARY || true
+            ${{ matrix.service }}:scan-${{ github.sha }} 2>/dev/null | tee /dev/stderr | tee -a "$GITHUB_STEP_SUMMARY" >/dev/null || true
