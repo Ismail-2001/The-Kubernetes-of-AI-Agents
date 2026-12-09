@@ -5,20 +5,20 @@ global:
   imageRegistry: ""
   imagePullSecrets: []
   serviceMonitorEnabled: false
-  otelEndpoint: "http://egaop-e-gaop-tempo:4318"
+  otelEndpoint: "http://egaop-test-e-gaop-tempo:4318"
 
 tls:
   certManager:
-    enabled: true
+    enabled: false
 
 certManager:
-  enabled: true
+  enabled: false
 
 serviceAccount:
   create: true
 
 externalSecrets:
-  enabled: true
+  enabled: false
   # Kubernetes provider: reads from source secret in this namespace
   sourceNamespace: external-secrets
   sourceSecretName: egaop-source-secrets
@@ -30,8 +30,11 @@ vault:
 
 # Secrets are now managed by ESO (ExternalSecret CRD).
 # Source of truth: kubectl get secret egaop-source-secrets -n external-secrets
-# ESO syncs source → egaop-e-gaop-managed-secrets → pods
-secrets: {}
+# Stable local fallback values for a disposable Kind cluster.
+secrets:
+  postgresPassword: "egaop-kind-test-postgres-24ch!"
+  redisPassword: "egaop-kind-test-redis-password-32"
+  databaseUrl: "postgres://egaop:egaop-kind-test-postgres-24ch!@egaop-test-postgresql:5432/egaop"
 
 ingress:
   enabled: true
@@ -56,7 +59,7 @@ postgresql:
     username: egaop
     password: egaop-kind-test-postgres-24ch!
     database: egaop
-    existingSecret: "egaop-e-gaop-managed-secrets"
+    existingSecret: "egaop-test-e-gaop-managed-secrets"
     secretKeys:
       adminPasswordKey: postgres-password
       userPasswordKey: postgres-password
@@ -70,7 +73,7 @@ redis:
   architecture: standalone
   auth:
     enabled: true
-    existingSecret: "egaop-e-gaop-managed-secrets"
+    existingSecret: "egaop-test-e-gaop-managed-secrets"
     existingPasswordKey: redis-password
   master:
     persistence:
@@ -125,11 +128,11 @@ temporal:
           driver: "sql"
           sql:
             driver: "postgres12"
-            host: "egaop-postgresql"
+            host: "egaop-test-postgresql"
             port: 5432
             database: "temporal"
             user: "egaop"
-            existingSecret: "egaop-e-gaop-managed-secrets"
+            existingSecret: "egaop-test-e-gaop-managed-secrets"
             secretKey: "postgres-password"
             maxConns: 20
             maxConnLifetime: "1h"
@@ -137,11 +140,11 @@ temporal:
           driver: "sql"
           sql:
             driver: "postgres12"
-            host: "egaop-postgresql"
+            host: "egaop-test-postgresql"
             port: 5432
             database: "temporal_visibility"
             user: "egaop"
-            existingSecret: "egaop-e-gaop-managed-secrets"
+            existingSecret: "egaop-test-e-gaop-managed-secrets"
             secretKey: "postgres-password"
             maxConns: 20
             maxConnLifetime: "1h"
@@ -627,7 +630,7 @@ temporal:
             uid: tempo
             type: tempo
             access: proxy
-            url: http://egaop-e-gaop-tempo:3200
+            url: http://egaop-test-e-gaop-tempo:3200
             jsonData:
               tracesToLogs:
                 datasourceUid: loki
@@ -649,7 +652,7 @@ temporal:
     extraVolumes:
       - name: dashboards-egaop
         configMap:
-          name: egaop-e-gaop-grafana-dashboards-egaop
+          name: egaop-test-e-gaop-grafana-dashboards-egaop
     extraVolumeMounts:
       - name: dashboards-egaop
         mountPath: /var/lib/grafana/dashboards/egaop
@@ -755,7 +758,9 @@ api-server:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -767,7 +772,9 @@ workflow-engine:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   # Phase 7: request 128Mi → 192Mi so memory HPA (80%) no longer pegs at max
   # (steady-state usage ~125Mi = 98% of 128Mi request → 65% of 192Mi)
   resources:
@@ -781,7 +788,9 @@ llm-router:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -793,7 +802,9 @@ secret-store:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -805,7 +816,9 @@ tool-proxy:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -817,7 +830,9 @@ sandbox-runtime:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -830,6 +845,8 @@ sandbox-runtime:
 memory-plane:
   enabled: true
   replicas: 1
+  hpa:
+    enabled: false
 
 observability-plane:
   enabled: false
@@ -838,7 +855,9 @@ policy-plane:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 50m
@@ -850,7 +869,9 @@ admin-console:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 50m
@@ -860,7 +881,7 @@ admin-console:
 
 # ─── Backup (Kind) ──────────────────────────────────────────────────────────
 backup:
-  enabled: true
+  enabled: false
   schedule: "0 2 * * *"
   timeZone: "Asia/Karachi"
   retentionDays: 7
