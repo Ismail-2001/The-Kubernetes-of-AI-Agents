@@ -10,6 +10,9 @@ $ErrorActionPreference = "Stop"
 $script:startTime = Get-Date
 $HELM_RELEASE = "egaop-test"
 $HELM_CHART = "charts/e-gaop"
+$POSTGRES_PASSWORD = -join ((1..32 | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) }))
+$REDIS_PASSWORD = -join ((1..32 | ForEach-Object { "{0:x}" -f (Get-Random -Maximum 16) }))
+$DATABASE_URL = "postgres://egaop:${POSTGRES_PASSWORD}@${HELM_RELEASE}-postgresql:5432/egaop"
 
 function Step {
     param([string]$name, [ScriptBlock]$block)
@@ -141,12 +144,27 @@ Step -name "Build Helm dependencies" -block {
 # ─── Deploy Helm chart ─────────────────────────────────────────────────
 Step -name "Deploy Helm chart" -block {
     $existing = helm list --filter "$HELM_RELEASE" -q 2>&1
+    $helmOverrides = @(
+        "-f", "charts/e-gaop/values-kind.yml",
+        "--set", "global.otelEndpoint=http://${HELM_RELEASE}-e-gaop-tempo:4318",
+        "--set", "postgresql.auth.password=$POSTGRES_PASSWORD",
+        "--set", "redis.auth.password=$REDIS_PASSWORD",
+        "--set", "secrets.postgresPassword=$POSTGRES_PASSWORD",
+        "--set", "secrets.redisPassword=$REDIS_PASSWORD",
+        "--set", "secrets.databaseUrl=$DATABASE_URL",
+        "--set", "temporal.server.config.persistence.default.sql.host=${HELM_RELEASE}-postgresql",
+        "--set", "temporal.server.config.persistence.visibility.sql.host=${HELM_RELEASE}-postgresql",
+        "--set", "temporal.server.config.persistence.default.sql.existingSecret=${HELM_RELEASE}-e-gaop-managed-secrets",
+        "--set", "temporal.server.config.persistence.visibility.sql.existingSecret=${HELM_RELEASE}-e-gaop-managed-secrets",
+        "--set", "temporal.grafana.datasources.datasources.yaml.datasources[0].url=http://${HELM_RELEASE}-e-gaop-tempo:3200",
+        "--set", "temporal.grafana.extraVolumes[0].configMap.name=${HELM_RELEASE}-e-gaop-grafana-dashboards-egaop"
+    )
     if ($existing -eq $HELM_RELEASE) {
         Write-Host "  Upgrading existing release '$HELM_RELEASE'..."
-        helm upgrade $HELM_RELEASE $HELM_CHART --namespace default --install --wait --timeout 10m 2>&1
+        helm upgrade $HELM_RELEASE $HELM_CHART --namespace default --install --wait --timeout 10m @helmOverrides 2>&1
     } else {
         Write-Host "  Installing new release '$HELM_RELEASE'..."
-        helm install $HELM_RELEASE $HELM_CHART --namespace default --wait --timeout 10m 2>&1
+        helm install $HELM_RELEASE $HELM_CHART --namespace default --wait --timeout 10m @helmOverrides 2>&1
     }
     if ($LASTEXITCODE -ne 0) { throw "Helm deploy failed" }
 }

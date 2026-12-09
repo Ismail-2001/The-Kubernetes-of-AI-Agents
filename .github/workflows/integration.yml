@@ -175,9 +175,23 @@ jobs:
       # `--set X.image.tag=ci` would coerce image to a map ("map[tag:ci]:ci").
       - name: Helm install E-GAOP
         run: |
+          POSTGRES_PASSWORD="$(openssl rand -base64 24)"
+          REDIS_PASSWORD="$(openssl rand -base64 24)"
           helm install egaop charts/e-gaop \
             -n egaop --create-namespace \
             --values charts/e-gaop/values-kind.yml \
+            --set postgresql.auth.password="${POSTGRES_PASSWORD}" \
+            --set postgresql.auth.existingSecret=egaop-e-gaop-managed-secrets \
+            --set redis.auth.password="${REDIS_PASSWORD}" \
+            --set redis.auth.existingSecret=egaop-e-gaop-managed-secrets \
+            --set secrets.postgresPassword="${POSTGRES_PASSWORD}" \
+            --set secrets.redisPassword="${REDIS_PASSWORD}" \
+            --set migration.enabled=false \
+            --set temporal.server.config.persistence.default.sql.host=egaop-postgresql \
+            --set temporal.server.config.persistence.visibility.sql.host=egaop-postgresql \
+            --set temporal.server.config.persistence.default.sql.existingSecret=egaop-e-gaop-managed-secrets \
+            --set temporal.server.config.persistence.visibility.sql.existingSecret=egaop-e-gaop-managed-secrets \
+            --set temporal.grafana.extraVolumes[0].configMap.name=egaop-e-gaop-grafana-dashboards-egaop \
             --set api-server.tag=ci \
             --set workflow-engine.tag=ci \
             --set secret-store.tag=ci \

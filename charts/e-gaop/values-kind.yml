@@ -1,24 +1,26 @@
 # values-kind.yml — Minimal Kind-specific overrides for E-GAOP
 # Absolute minimum resource usage to avoid Docker Desktop overload
+# ESO, cert-manager, HPA and backup are NOT exercised on Kind in this file.
+# Supply disposable local passwords with helm --set at install time.
 
 global:
   imageRegistry: ""
   imagePullSecrets: []
   serviceMonitorEnabled: false
-  otelEndpoint: "http://egaop-e-gaop-tempo:4318"
+  otelEndpoint: ""
 
 tls:
   certManager:
-    enabled: true
+    enabled: false
 
 certManager:
-  enabled: true
+  enabled: false
 
 serviceAccount:
   create: true
 
 externalSecrets:
-  enabled: true
+  enabled: false
   # Kubernetes provider: reads from source secret in this namespace
   sourceNamespace: external-secrets
   sourceSecretName: egaop-source-secrets
@@ -28,9 +30,7 @@ externalSecrets:
 vault:
   enabled: false
 
-# Secrets are now managed by ESO (ExternalSecret CRD).
-# Source of truth: kubectl get secret egaop-source-secrets -n external-secrets
-# ESO syncs source → egaop-e-gaop-managed-secrets → pods
+# Local passwords and release-derived secrets must be supplied by the install command.
 secrets: {}
 
 ingress:
@@ -54,9 +54,7 @@ postgresql:
       size: 1Gi
   auth:
     username: egaop
-    password: egaop-kind-test-postgres-24ch!
     database: egaop
-    existingSecret: "egaop-e-gaop-managed-secrets"
     secretKeys:
       adminPasswordKey: postgres-password
       userPasswordKey: postgres-password
@@ -70,7 +68,7 @@ redis:
   architecture: standalone
   auth:
     enabled: true
-    existingSecret: "egaop-e-gaop-managed-secrets"
+    existingSecret: ""
     existingPasswordKey: redis-password
   master:
     persistence:
@@ -627,7 +625,7 @@ temporal:
             uid: tempo
             type: tempo
             access: proxy
-            url: http://egaop-e-gaop-tempo:3200
+            url: ""
             jsonData:
               tracesToLogs:
                 datasourceUid: loki
@@ -649,7 +647,7 @@ temporal:
     extraVolumes:
       - name: dashboards-egaop
         configMap:
-          name: egaop-e-gaop-grafana-dashboards-egaop
+          name: ""
     extraVolumeMounts:
       - name: dashboards-egaop
         mountPath: /var/lib/grafana/dashboards/egaop
@@ -755,7 +753,9 @@ api-server:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -767,7 +767,9 @@ workflow-engine:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   # Phase 7: request 128Mi → 192Mi so memory HPA (80%) no longer pegs at max
   # (steady-state usage ~125Mi = 98% of 128Mi request → 65% of 192Mi)
   resources:
@@ -781,7 +783,9 @@ llm-router:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -793,7 +797,9 @@ secret-store:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -805,7 +811,9 @@ tool-proxy:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -817,7 +825,9 @@ sandbox-runtime:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 100m
@@ -830,6 +840,8 @@ sandbox-runtime:
 memory-plane:
   enabled: true
   replicas: 1
+  hpa:
+    enabled: false
 
 observability-plane:
   enabled: false
@@ -838,7 +850,9 @@ policy-plane:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 50m
@@ -850,7 +864,9 @@ admin-console:
   replicas: 1
   tls:
     certManager:
-      enabled: true
+      enabled: false
+  hpa:
+    enabled: false
   resources:
     requests:
       cpu: 50m
@@ -860,7 +876,7 @@ admin-console:
 
 # ─── Backup (Kind) ──────────────────────────────────────────────────────────
 backup:
-  enabled: true
+  enabled: false
   schedule: "0 2 * * *"
   timeZone: "Asia/Karachi"
   retentionDays: 7

@@ -72,9 +72,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
       - uses: azure/setup-helm@v4
         with:
           version: "v3.16.0"
+      - name: Reject duplicate YAML keys in all Helm values
+        shell: bash
+        run: |
+          node scripts/check-duplicate-yaml-keys.test.js
+          node scripts/check-duplicate-yaml-keys.js $(find charts/e-gaop -type f -name 'values*.yaml' -print)
       - name: Helm lint (validates values.schema.json)
         run: helm lint charts/e-gaop
       - name: Helm template with kind values

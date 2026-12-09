@@ -52,8 +52,8 @@ data:
             action: upsert
 
     exporters:
-      logging:
-        loglevel: info
+      debug:
+        verbosity: normal
 
       prometheus:
         endpoint: "0.0.0.0:{{ .Values.ports.prometheus }}"
@@ -75,13 +75,13 @@ data:
         traces:
           receivers: [otlp]
           processors: [memory_limiter, batch, attributes]
-          exporters: [logging, otlp/temporal]
+          exporters: [debug, otlp/temporal]
         metrics:
           receivers: [otlp, prometheus]
           processors: [memory_limiter, batch, attributes]
-          exporters: [logging, prometheus]
+          exporters: [debug, prometheus]
         logs:
           receivers: [otlp]
           processors: [memory_limiter, batch, attributes]
-          exporters: [logging]
+          exporters: [debug]
 {{- end }}
