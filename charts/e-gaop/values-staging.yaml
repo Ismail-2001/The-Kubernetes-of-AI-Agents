@@ -54,6 +54,7 @@ llm-router:
   replicas: 2
   rateLimitRpm: 60
   anthropicBaseUrl: "https://api.anthropic.com"
+  ollamaBaseUrl: "http://localhost:11434"
 
 tool-proxy:
   replicas: 2

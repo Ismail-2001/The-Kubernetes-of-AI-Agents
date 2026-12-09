@@ -123,6 +123,7 @@ llm-router:
       memory: 1Gi
   rateLimitRpm: 60
   anthropicBaseUrl: "https://api.anthropic.com"
+  ollamaBaseUrl: "http://localhost:11434"
 
 # Medium-traffic: workflow orchestration
 workflow-engine:
