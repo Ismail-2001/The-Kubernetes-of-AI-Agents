@@ -54,7 +54,6 @@ postgresql:
       size: 1Gi
   auth:
     username: egaop
-    password: ""
     database: egaop
     secretKeys:
       adminPasswordKey: postgres-password
