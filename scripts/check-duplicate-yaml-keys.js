@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { parseAllDocuments } = require("yaml");
 
 const files = process.argv.slice(2);
 if (files.length === 0) {
@@ -9,29 +10,33 @@ if (files.length === 0) {
 let failed = false;
 
 for (const file of files) {
-  const seen = new Map();
-  const duplicates = [];
-  const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
-
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    if (!line || /^\s*(?:#|---|\.\.\.)/.test(line) || /^\s/.test(line)) continue;
-
-    const match = line.match(/^([^:#][^:]*?):(?:\s|$)/);
-    if (!match) continue;
-
-    const key = match[1].trim();
-    if (seen.has(key)) duplicates.push({ key, firstLine: seen.get(key), duplicateLine: index + 1 });
-    else seen.set(key, index + 1);
+  let source;
+  try {
+    source = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    console.error(`${file}: ${error.message}`);
+    failed = true;
+    continue;
   }
 
-  for (const duplicate of duplicates) {
+  try {
+    const documents = parseAllDocuments(source, {
+      prettyErrors: true,
+      strict: true,
+      uniqueKeys: true,
+    });
+
+    for (const document of documents) {
+      for (const error of document.errors) {
+        failed = true;
+        console.error(`${file}: ${error.message}`);
+      }
+    }
+  } catch (error) {
     failed = true;
-    console.error(
-      `${file}: duplicate top-level key "${duplicate.key}" at line ${duplicate.duplicateLine} (first defined at line ${duplicate.firstLine})`,
-    );
+    console.error(`${file}: ${error.message}`);
   }
 }
 
 if (failed) process.exit(1);
-console.log("No duplicate top-level YAML keys found.");
+console.log("No duplicate YAML keys found.");

@@ -75,8 +75,11 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: "v3.16.0"
-      - name: Reject duplicate top-level production values keys
-        run: node scripts/check-duplicate-yaml-keys.js charts/e-gaop/values-production.yaml
+      - name: Reject duplicate YAML keys in all Helm values
+        shell: bash
+        run: |
+          node scripts/check-duplicate-yaml-keys.test.js
+          node scripts/check-duplicate-yaml-keys.js $(find charts/e-gaop -type f -name 'values*.yaml' -print)
       - name: Helm lint (validates values.schema.json)
         run: helm lint charts/e-gaop
       - name: Helm template with kind values
