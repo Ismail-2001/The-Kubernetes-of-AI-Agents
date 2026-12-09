@@ -75,13 +75,13 @@ data:
         traces:
           receivers: [otlp]
           processors: [memory_limiter, batch, attributes]
-            exporters: [debug, otlp/temporal]
+          exporters: [debug, otlp/temporal]
         metrics:
-            receivers: [otlp]
+          receivers: [otlp, prometheus]
           processors: [memory_limiter, batch, attributes]
-            exporters: [debug, prometheus]
+          exporters: [debug, prometheus]
         logs:
           receivers: [otlp]
           processors: [memory_limiter, batch, attributes]
-            exporters: [debug]
+          exporters: [debug]
 {{- end }}

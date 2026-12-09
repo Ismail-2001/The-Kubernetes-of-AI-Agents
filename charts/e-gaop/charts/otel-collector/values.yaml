@@ -2,7 +2,7 @@ enabled: true
 
 image:
   repository: otel/opentelemetry-collector-contrib
-  tag: "latest"
+  tag: "0.115.1"
   pullPolicy: IfNotPresent
 
 ports:
