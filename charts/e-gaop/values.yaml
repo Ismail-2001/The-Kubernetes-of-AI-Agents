@@ -297,7 +297,6 @@ llm-router:
   openaiApiKey: ""
   anthropicApiKey: ""
   anthropicBaseUrl: "https://api.anthropic.com"
-  ollamaBaseUrl: "http://localhost:11434"
   tls:
     certManager:
       enabled: false

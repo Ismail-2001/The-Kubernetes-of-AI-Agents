@@ -12,48 +12,6 @@ tls:
   certManager:
     enabled: true
 
-# ─── Service TLS (enable cert-manager for all services) ─────────────────────
-api-server:
-  tls:
-    certManager:
-      enabled: true
-secret-store:
-  tls:
-    certManager:
-      enabled: true
-workflow-engine:
-  tls:
-    certManager:
-      enabled: true
-llm-router:
-  tls:
-    certManager:
-      enabled: true
-tool-proxy:
-  tls:
-    certManager:
-      enabled: true
-sandbox-runtime:
-  tls:
-    certManager:
-      enabled: true
-memory-plane:
-  tls:
-    certManager:
-      enabled: true
-observability-plane:
-  tls:
-    certManager:
-      enabled: true
-policy-plane:
-  tls:
-    certManager:
-      enabled: true
-admin-console:
-  tls:
-    certManager:
-      enabled: true
-
 # ─── External Secrets Operator (required in production) ─────────────────────
 externalSecrets:
   enabled: true
@@ -138,6 +96,9 @@ defaults:
 
 # High-traffic: gateway for all REST/gRPC/WebSocket traffic
 api-server:
+  tls:
+    certManager:
+      enabled: true
   replicas: 3
   resources:
     requests:
@@ -149,6 +110,9 @@ api-server:
 
 # High-traffic: all LLM routing, streaming, token management
 llm-router:
+  tls:
+    certManager:
+      enabled: true
   replicas: 3
   resources:
     requests:
@@ -157,9 +121,14 @@ llm-router:
     limits:
       cpu: "2"
       memory: 1Gi
+  rateLimitRpm: 60
+  anthropicBaseUrl: "https://api.anthropic.com"
 
 # Medium-traffic: workflow orchestration
 workflow-engine:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -171,6 +140,9 @@ workflow-engine:
 
 # Medium-traffic: secret management (fast, stateless)
 secret-store:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -182,6 +154,9 @@ secret-store:
 
 # Medium-traffic: tool execution proxy
 tool-proxy:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -193,6 +168,9 @@ tool-proxy:
 
 # Low-traffic: sandbox lifecycle (mostly idle)
 sandbox-runtime:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -201,9 +179,13 @@ sandbox-runtime:
     limits:
       cpu: 500m
       memory: 512Mi
+  sandboxIsolationLevel: "Enhanced"
 
 # Low-traffic: vector store operations
 memory-plane:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -215,6 +197,9 @@ memory-plane:
 
 # Low-traffic: metrics/traces processing
 observability-plane:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -223,9 +208,14 @@ observability-plane:
     limits:
       cpu: 500m
       memory: 512Mi
+  prometheusRules:
+    enabled: true
 
 # Low-traffic: policy evaluations (cached, fail-closed)
 policy-plane:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -237,6 +227,9 @@ policy-plane:
 
 # Low-traffic: Next.js admin UI
 admin-console:
+  tls:
+    certManager:
+      enabled: true
   replicas: 2
   resources:
     requests:
@@ -245,25 +238,6 @@ admin-console:
     limits:
       cpu: 500m
       memory: 512Mi
-  sandboxIsolationLevel: "Enhanced"
-llm-router:
-  replicas: 2
-  rateLimitRpm: 60
-  anthropicBaseUrl: "https://api.anthropic.com"
-  ollamaBaseUrl: "http://localhost:11434"
-tool-proxy:
-  replicas: 2
-sandbox-runtime:
-  replicas: 2
-memory-plane:
-  replicas: 2
-observability-plane:
-  replicas: 2
-  prometheusRules:
-    enabled: true
-admin-console:
-  replicas: 2
-
 # ─── OPA (production) ──────────────────────────────────────────────────────
 opa:
   enabled: true
