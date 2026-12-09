@@ -123,11 +123,11 @@ temporal:
           driver: "sql"
           sql:
             driver: "postgres12"
-            host: ""
+            host: "egaop-postgresql"
             port: 5432
             database: "temporal"
             user: "egaop"
-            existingSecret: ""
+            existingSecret: "egaop-e-gaop-managed-secrets"
             secretKey: "postgres-password"
             maxConns: 20
             maxConnLifetime: "1h"
@@ -135,11 +135,11 @@ temporal:
           driver: "sql"
           sql:
             driver: "postgres12"
-            host: ""
+            host: "egaop-postgresql"
             port: 5432
             database: "temporal_visibility"
             user: "egaop"
-            existingSecret: ""
+            existingSecret: "egaop-e-gaop-managed-secrets"
             secretKey: "postgres-password"
             maxConns: 20
             maxConnLifetime: "1h"
