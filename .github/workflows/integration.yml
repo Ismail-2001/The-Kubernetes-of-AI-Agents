@@ -181,7 +181,9 @@ jobs:
             -n egaop --create-namespace \
             --values charts/e-gaop/values-kind.yml \
             --set postgresql.auth.password="${POSTGRES_PASSWORD}" \
+            --set postgresql.auth.existingSecret=egaop-e-gaop-managed-secrets \
             --set redis.auth.password="${REDIS_PASSWORD}" \
+            --set redis.auth.existingSecret=egaop-e-gaop-managed-secrets \
             --set secrets.postgresPassword="${POSTGRES_PASSWORD}" \
             --set secrets.redisPassword="${REDIS_PASSWORD}" \
             --set temporal.server.config.persistence.default.sql.host=egaop-postgresql \
