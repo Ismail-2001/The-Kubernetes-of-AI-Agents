@@ -188,6 +188,7 @@ jobs:
             --set temporal.server.config.persistence.visibility.sql.host=egaop-postgresql \
             --set temporal.server.config.persistence.default.sql.existingSecret=egaop-e-gaop-managed-secrets \
             --set temporal.server.config.persistence.visibility.sql.existingSecret=egaop-e-gaop-managed-secrets \
+            --set temporal.grafana.extraVolumes[0].configMap.name=egaop-e-gaop-grafana-dashboards-egaop \
             --set api-server.tag=ci \
             --set workflow-engine.tag=ci \
             --set secret-store.tag=ci \
