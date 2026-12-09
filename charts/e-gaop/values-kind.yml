@@ -1,11 +1,13 @@
 # values-kind.yml — Minimal Kind-specific overrides for E-GAOP
 # Absolute minimum resource usage to avoid Docker Desktop overload
+# ESO, cert-manager, HPA and backup are NOT exercised on Kind in this file.
+# Supply disposable local passwords with helm --set at install time.
 
 global:
   imageRegistry: ""
   imagePullSecrets: []
   serviceMonitorEnabled: false
-  otelEndpoint: "http://egaop-test-e-gaop-tempo:4318"
+  otelEndpoint: ""
 
 tls:
   certManager:
@@ -28,13 +30,8 @@ externalSecrets:
 vault:
   enabled: false
 
-# Secrets are now managed by ESO (ExternalSecret CRD).
-# Source of truth: kubectl get secret egaop-source-secrets -n external-secrets
-# Stable local fallback values for a disposable Kind cluster.
-secrets:
-  postgresPassword: "egaop-kind-test-postgres-24ch!"
-  redisPassword: "egaop-kind-test-redis-password-32"
-  databaseUrl: "postgres://egaop:egaop-kind-test-postgres-24ch!@egaop-test-postgresql:5432/egaop"
+# Local passwords and release-derived secrets must be supplied by the install command.
+secrets: {}
 
 ingress:
   enabled: true
@@ -57,9 +54,8 @@ postgresql:
       size: 1Gi
   auth:
     username: egaop
-    password: egaop-kind-test-postgres-24ch!
+    password: ""
     database: egaop
-    existingSecret: "egaop-test-e-gaop-managed-secrets"
     secretKeys:
       adminPasswordKey: postgres-password
       userPasswordKey: postgres-password
@@ -73,7 +69,7 @@ redis:
   architecture: standalone
   auth:
     enabled: true
-    existingSecret: "egaop-test-e-gaop-managed-secrets"
+    existingSecret: ""
     existingPasswordKey: redis-password
   master:
     persistence:
@@ -128,11 +124,11 @@ temporal:
           driver: "sql"
           sql:
             driver: "postgres12"
-            host: "egaop-test-postgresql"
+            host: ""
             port: 5432
             database: "temporal"
             user: "egaop"
-            existingSecret: "egaop-test-e-gaop-managed-secrets"
+            existingSecret: ""
             secretKey: "postgres-password"
             maxConns: 20
             maxConnLifetime: "1h"
@@ -140,11 +136,11 @@ temporal:
           driver: "sql"
           sql:
             driver: "postgres12"
-            host: "egaop-test-postgresql"
+            host: ""
             port: 5432
             database: "temporal_visibility"
             user: "egaop"
-            existingSecret: "egaop-test-e-gaop-managed-secrets"
+            existingSecret: ""
             secretKey: "postgres-password"
             maxConns: 20
             maxConnLifetime: "1h"
@@ -630,7 +626,7 @@ temporal:
             uid: tempo
             type: tempo
             access: proxy
-            url: http://egaop-test-e-gaop-tempo:3200
+            url: ""
             jsonData:
               tracesToLogs:
                 datasourceUid: loki
@@ -652,7 +648,7 @@ temporal:
     extraVolumes:
       - name: dashboards-egaop
         configMap:
-          name: egaop-test-e-gaop-grafana-dashboards-egaop
+          name: ""
     extraVolumeMounts:
       - name: dashboards-egaop
         mountPath: /var/lib/grafana/dashboards/egaop
