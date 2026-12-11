@@ -186,7 +186,6 @@ jobs:
             --set redis.auth.existingSecret=egaop-e-gaop-managed-secrets \
             --set secrets.postgresPassword="${POSTGRES_PASSWORD}" \
             --set secrets.redisPassword="${REDIS_PASSWORD}" \
-            --set migration.enabled=false \
             --set temporal.server.config.persistence.default.sql.host=egaop-postgresql \
             --set temporal.server.config.persistence.visibility.sql.host=egaop-postgresql \
             --set temporal.server.config.persistence.default.sql.existingSecret=egaop-e-gaop-managed-secrets \

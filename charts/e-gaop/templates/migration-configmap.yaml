@@ -8,6 +8,7 @@ metadata:
     {{- include "e-gaop.labels" . | nindent 4 }}
     app.kubernetes.io/component: migration
 data:
+  _000_create_temporal_db.sql: {{ .Files.Get "migrations/_000_create_temporal_db.sql" | quote }}
   001_memory_plane.sql: {{ .Files.Get "migrations/001_memory_plane.sql" | quote }}
   002_observability_plane.sql: {{ .Files.Get "migrations/002_observability_plane.sql" | quote }}
   003_namespaces_and_audit.sql: {{ .Files.Get "migrations/003_namespaces_and_audit.sql" | quote }}

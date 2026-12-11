@@ -823,6 +823,7 @@ tool-proxy:
 
 sandbox-runtime:
   replicas: 1
+  driver: k8s
   tls:
     certManager:
       enabled: false

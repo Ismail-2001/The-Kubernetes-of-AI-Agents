@@ -39,6 +39,8 @@ spec:
 {{- include "e-gaop.commonEnv" (dict "serviceName" "sandbox-runtime" "healthPort" .Values.healthPort) | nindent 12 }}
             - name: SERVICE_GRPC_PORT
               value: "{{ .Values.grpcPort }}"
+            - name: SANDBOX_DRIVER
+              value: "{{ .Values.driver | default "docker" }}"
 {{- include "e-gaop.coreSecrets" . | nindent 12 }}
 {{- include "e-gaop.probes" . | nindent 10 }}
           resources:
