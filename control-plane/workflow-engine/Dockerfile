@@ -8,8 +8,6 @@ COPY packages/shared/ ./packages/shared/
 COPY control-plane/workflow-engine/package.json ./control-plane/workflow-engine/
 COPY api/proto/ ./api/proto/
 
-# Use npm mirror for faster/more reliable downloads
-RUN npm config set registry https://registry.npmmirror.com
 RUN npm ci
 RUN npm install @jsonjoy.com/fs-node@4.64.0 @jsonjoy.com/fs-core@4.64.0 @jsonjoy.com/fs-node-builtins@4.64.0 @jsonjoy.com/fs-node-to-fsa@4.64.0 @jsonjoy.com/fs-node-utils@4.64.0 @jsonjoy.com/fs-print@4.64.0 @jsonjoy.com/fs-snapshot@4.64.0 @jsonjoy.com/fs-fsa@4.64.0
 RUN for dir in workflow-engine; do [ -d "node_modules/$dir/node_modules" ] && cp -r "node_modules/$dir/node_modules/"* node_modules/ 2>/dev/null || true; done
@@ -19,7 +17,7 @@ COPY control-plane/workflow-engine/tsconfig.json ./control-plane/workflow-engine
 COPY control-plane/workflow-engine/src/ ./control-plane/workflow-engine/src/
 
 RUN npm run build -w control-plane/workflow-engine
-RUN npm prune --omit=dev --ignore-scripts
+RUN npm prune --omit=dev --ignore-scripts --workspace control-plane/workflow-engine --include-workspace-root=false
 
 # Stage 2: Production
 FROM node:22-trixie-slim AS runner
@@ -29,6 +27,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && groupadd --gid 1001 egaop && useradd --uid 1001 --gid 1001 --shell /bin/false egaop
 COPY --from=builder /app/control-plane/workflow-engine/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/control-plane/workflow-engine/node_modules ./node_modules
 COPY --from=builder /app/control-plane/workflow-engine/package.json ./
 RUN rm -rf node_modules/@e-gaop/shared
 COPY --from=builder /app/packages/shared ./node_modules/@e-gaop/shared
