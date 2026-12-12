@@ -756,6 +756,7 @@ tempo:
 api-server:
   # One replica per service keeps the single-node CI Kind cluster schedulable.
   replicas: 1
+  temporalNamespace: default
   tls:
     certManager:
       enabled: false
@@ -770,6 +771,7 @@ api-server:
 
 workflow-engine:
   replicas: 1
+  temporalNamespace: default
   tls:
     certManager:
       enabled: false
