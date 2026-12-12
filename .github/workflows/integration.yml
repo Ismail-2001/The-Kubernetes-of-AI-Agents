@@ -219,6 +219,9 @@ jobs:
               -n egaop \
               --timeout=300s
           done
+          kubectl wait --for=condition=Complete job/egaop-temporal-namespace \
+            -n egaop \
+            --timeout=300s
           kubectl wait --for=condition=ready pod \
             -l app.kubernetes.io/part-of=e-gaop \
             -n egaop \
@@ -264,7 +267,7 @@ jobs:
           echo ""
           echo "=== PostgreSQL Pod, Service, and Endpoints ==="
           kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o wide || true
-          kubectl get service, endpoints -n egaop egaop-postgresql -o wide || true
+          kubectl get service,endpoints -n egaop egaop-postgresql -o wide || true
           for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o name); do
             kubectl describe -n egaop "$pod" || true
             kubectl logs -n egaop "$pod" --all-containers=true --tail=100 || true
@@ -274,6 +277,10 @@ jobs:
           echo "=== Temporal Schema Job ==="
           kubectl describe job egaop-temporal-schema -n egaop || true
           kubectl logs job/egaop-temporal-schema -n egaop --all-containers=true --tail=100 || true
+          echo ""
+          echo "=== Temporal Namespace Job ==="
+          kubectl describe job egaop-temporal-namespace -n egaop || true
+          kubectl logs job/egaop-temporal-namespace -n egaop --all-containers=true --tail=100 || true
           echo ""
           echo "=== Temporal Pod Details and Current/Previous Logs ==="
           for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/name=temporal -o name); do

@@ -116,10 +116,14 @@ if [ -n "$WF_POD" ]; then
     "workflow-engine readiness reports PostgreSQL and Temporal"
   TEMPORAL_NAMESPACE=$(kubectl exec -n "$NAMESPACE" "$WF_POD" -- node -e \
     'process.stdout.write(process.env.TEMPORAL_NAMESPACE || "")' 2>/dev/null || true)
-  assert_eq "default" "$TEMPORAL_NAMESPACE" "workflow-engine uses registered Temporal namespace"
+  assert_eq "default" "$TEMPORAL_NAMESPACE" "workflow-engine is configured for the default Temporal namespace"
 else
   assert_eq "present" "" "workflow-engine pod exists for readiness check"
 fi
+
+TEMPORAL_NAMESPACE_JOB=$(kubectl get job "${NAMESPACE}-temporal-namespace" -n "$NAMESPACE" \
+  -o jsonpath='{.status.succeeded}' 2>/dev/null || true)
+assert_eq "1" "$TEMPORAL_NAMESPACE_JOB" "Temporal namespace registration job completed"
 
 header "4. Dependency and Sandbox Kubernetes Access"
 if [ -n "$API_POD" ]; then
