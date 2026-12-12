@@ -213,11 +213,11 @@ jobs:
             --restart=Never \
             --command -- sh -c '
               for i in $(seq 1 60); do
-                if tctl --address egaop-temporal-frontend:7233 namespace describe egaop >/dev/null 2>&1; then
+                if timeout 10s temporal operator namespace describe --namespace egaop --address egaop-temporal-frontend:7233 >/dev/null 2>&1; then
                   echo "Temporal namespace egaop already exists"
                   exit 0
                 fi
-                if tctl --address egaop-temporal-frontend:7233 namespace register -n egaop; then
+                if timeout 10s temporal operator namespace create --namespace egaop --retention 24h --address egaop-temporal-frontend:7233 >/dev/null 2>&1; then
                   echo "Temporal namespace egaop registered"
                   exit 0
                 fi
