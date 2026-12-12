@@ -157,15 +157,28 @@ async function run() {
   const activitiesModule = require(path.join(__dirname, 'temporal', 'activities'));
   logger.info({ activities: Object.keys(activitiesModule) }, 'Loaded temporal activities');
 
-  const worker = await Worker.create({
-    connection,
-    workflowsPath: path.join(__dirname, 'temporal', 'workflows'),
-    activities: activitiesModule,
-    taskQueue: process.env.TEMPORAL_TASK_QUEUE || 'egaop-agent-queue',
-    namespace: process.env.TEMPORAL_NAMESPACE || 'egaop',
-    maxConcurrentActivityTaskExecutions: 16,
-    maxConcurrentWorkflowTaskExecutions: 8,
-  });
+  let worker: Worker | undefined;
+  for (let attempt = 1; attempt <= 60; attempt++) {
+    try {
+      worker = await Worker.create({
+        connection,
+        workflowsPath: path.join(__dirname, 'temporal', 'workflows'),
+        activities: activitiesModule,
+        taskQueue: process.env.TEMPORAL_TASK_QUEUE || 'egaop-agent-queue',
+        namespace: process.env.TEMPORAL_NAMESPACE || 'egaop',
+        maxConcurrentActivityTaskExecutions: 16,
+        maxConcurrentWorkflowTaskExecutions: 8,
+      });
+      break;
+    } catch (err) {
+      logger.warn({ err: err instanceof Error ? err.message : String(err), attempt }, 'Temporal namespace is not ready - retrying worker startup');
+      temporalConnected = false;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
+  if (!worker) {
+    throw new Error('Temporal worker could not start after namespace retry timeout');
+  }
 
   temporalConnected = true;
   logger.info('Workflow Engine worker started');
