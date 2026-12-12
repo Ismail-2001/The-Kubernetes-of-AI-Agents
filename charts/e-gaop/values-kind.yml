@@ -55,8 +55,8 @@ postgresql:
     initdb:
       scripts:
         create-temporal-databases.sql: |
-          CREATE DATABASE temporal;
-          CREATE DATABASE temporal_visibility;
+          CREATE DATABASE temporal OWNER egaop;
+          CREATE DATABASE temporal_visibility OWNER egaop;
   auth:
     username: egaop
     database: egaop
@@ -88,6 +88,7 @@ redis:
 
 temporal:
   enabled: true
+  namespace: default
   server:
     replicaCount: 1
     persistence:

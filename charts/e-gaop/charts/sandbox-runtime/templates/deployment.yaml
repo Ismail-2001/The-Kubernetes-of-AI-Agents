@@ -22,7 +22,11 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/part-of: e-gaop
     spec:
+{{- if eq .Values.driver "k8s" }}
+      serviceAccountName: {{ .Release.Name }}-sandbox-runtime
+{{- else }}
 {{- include "e-gaop.serviceAccountName" . | nindent 6 }}
+{{- end }}
 {{- include "e-gaop.podSecurityContext" . | nindent 6 }}
       containers:
         - name: sandbox-runtime

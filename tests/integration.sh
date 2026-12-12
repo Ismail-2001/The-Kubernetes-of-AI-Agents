@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # E-GAOP Integration Tests
-# Validates that all critical fixes are working in the running cluster.
 # Run: bash tests/integration.sh
 set -euo pipefail
 
@@ -24,168 +23,165 @@ assert_eq() {
   fi
 }
 
-assert_contains() {
+assert_json() {
   TOTAL=$((TOTAL + 1))
-  if echo "$2" | grep -q "$1"; then
+  if printf '%s' "$1" | jq -e "$2" >/dev/null 2>&1; then
     PASS=$((PASS + 1))
     green "$3"
   else
     FAIL=$((FAIL + 1))
-    red "$3 (expected to contain '$1')"
+    red "$3 (response: $1)"
   fi
 }
 
-assert_http() {
-  TOTAL=$((TOTAL + 1))
-  local code
-  code=$(kubectl exec -n "$NAMESPACE" "$2" -- wget -qO- --timeout=5 "http://$3" 2>/dev/null | head -1 || echo "TIMEOUT")
-  if [ "$code" = "$4" ]; then
-    PASS=$((PASS + 1))
-    green "$5"
-  else
-    FAIL=$((FAIL + 1))
-    red "$5 (expected HTTP $4, got '$code')"
-  fi
+get_pod() {
+  kubectl get pod -n "$NAMESPACE" \
+    -l "app.kubernetes.io/name=$1" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
 }
 
-# ═══════════════════════════════════════════════════════════════════
-# TEST SUITE 1: All pods are Running
-# ═══════════════════════════════════════════════════════════════════
-header "1. Pod Health"
+request_health() {
+  kubectl exec -n "$NAMESPACE" "$1" -- node -e '
+    fetch(process.argv[1], { signal: AbortSignal.timeout(5000) }).then(async (response) => {
+      process.stdout.write(JSON.stringify({
+        httpStatus: response.status,
+        body: await response.text(),
+      }));
+    }).catch((error) => {
+      process.stdout.write(JSON.stringify({ error: error.message }));
+      process.exitCode = 1;
+    });
+  ' "http://127.0.0.1:$2/$3" 2>/dev/null || printf '%s' '{"error":"health request failed"}'
+}
 
-NOT_RUNNING=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep -v "Running" | grep -v "Completed" || true)
-NOT_READY=$(kubectl get pods -n "$NAMESPACE" --no-headers 2>/dev/null | grep "Running" | grep -v "1/1" || true)
+header "1. Pod Readiness"
+POD_JSON=$(kubectl get pods -n "$NAMESPACE" -o json)
+POD_COUNT=$(printf '%s' "$POD_JSON" | jq '.items | length')
+NOT_READY=$(printf '%s' "$POD_JSON" | jq -r '
+  .items[]
+  | select(.status.phase != "Succeeded")
+  | select([.status.conditions[]? | select(.type == "Ready" and .status == "True")] | length == 0)
+  | "\(.metadata.name) (\(.status.phase))"
+')
+assert_eq "true" "$([ "$POD_COUNT" -gt 0 ] && echo true || echo false)" "Cluster has deployed pods"
+assert_eq "" "$NOT_READY" "All non-completed pods are Ready"
 
-assert_eq "" "$NOT_RUNNING" "All pods are Running"
-assert_eq "" "$NOT_READY" "All pods are 1/1 Ready"
+header "2. Liveness and Health Contract"
+SERVICES=(
+  "api-server:15051"
+  "tool-proxy:15052"
+  "llm-router:15053"
+  "sandbox-runtime:15054"
+  "memory-plane:15055"
+  "observability-plane:15056"
+  "secret-store:15057"
+  "workflow-engine:15058"
+  "policy-plane:15059"
+)
 
-# ═══════════════════════════════════════════════════════════════════
-# TEST SUITE 2: Health contract — liveness (/healthz) always 200
-# ═══════════════════════════════════════════════════════════════════
-header "2. Liveness Contract (/healthz = always 200)"
-
-API_POD=$(kubectl get pod -n "$NAMESPACE" -l app.kubernetes.io/name=api-server -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-WF_POD=$(kubectl get pod -n "$NAMESPACE" -l app.kubernetes.io/name=workflow-engine -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-SANDBOX_POD=$(kubectl get pod -n "$NAMESPACE" -l app.kubernetes.io/name=sandbox-runtime -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-LLM_POD=$(kubectl get pod -n "$NAMESPACE" -l app.kubernetes.io/name=llm-router -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-SECRET_POD=$(kubectl get pod -n "$NAMESPACE" -l app.kubernetes.io/name=secret-store -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-TOOL_POD=$(kubectl get pod -n "$NAMESPACE" -l app.kubernetes.io/name=tool-proxy -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-
-for POD in "$API_POD" "$WF_POD" "$SANDBOX_POD" "$LLM_POD" "$SECRET_POD" "$TOOL_POD"; do
-  NAME=$(echo "$POD" | sed 's/.*-//' | head -c 20)
-  TOTAL=$((TOTAL + 1))
-  RESP=$(kubectl exec -n "$NAMESPACE" "$POD" -- wget -qO- --timeout=3 "http://127.0.0.1:15051/healthz" 2>/dev/null || echo "FAIL")
-  if echo "$RESP" | grep -q "SERVING"; then
-    PASS=$((PASS + 1))
-    green "$NAME liveness returns SERVING"
-  else
-    FAIL=$((FAIL + 1))
-    red "$NAME liveness does not return SERVING: $RESP"
+API_POD=""
+WF_POD=""
+SANDBOX_POD=""
+for service_port in "${SERVICES[@]}"; do
+  service="${service_port%%:*}"
+  port="${service_port##*:}"
+  pod=$(get_pod "$service")
+  if [ -z "$pod" ]; then
+    assert_eq "present" "" "$service pod exists"
+    continue
   fi
+  [ "$service" != "api-server" ] || API_POD="$pod"
+  [ "$service" != "workflow-engine" ] || WF_POD="$pod"
+  [ "$service" != "sandbox-runtime" ] || SANDBOX_POD="$pod"
+
+  response=$(request_health "$pod" "$port" healthz)
+  assert_json "$response" '.httpStatus == 200 and (.body | fromjson | .status == "SERVING")' \
+    "$service liveness returns SERVING"
+  assert_json "$response" '.body | fromjson | (.version | type == "string") and (.uptime_s | type == "number") and (.timestamp | type == "string")' \
+    "$service health response matches contract"
 done
 
-# ═══════════════════════════════════════════════════════════════════
-# TEST SUITE 3: Health contract — readiness (/readyz) checks dependencies
-# ═══════════════════════════════════════════════════════════════════
-header "3. Readiness Contract (/readyz checks dependencies)"
-
-# api-server readiness should check postgres
-TOTAL=$((TOTAL + 1))
-RESP=$(kubectl exec -n "$NAMESPACE" "$API_POD" -- wget -qO- --timeout=5 "http://127.0.0.1:15051/readyz" 2>/dev/null || echo "FAIL")
-if echo "$RESP" | grep -q '"status":"SERVING"' && echo "$RESP" | grep -q '"postgres"'; then
-  PASS=$((PASS + 1))
-  green "api-server readiness checks postgres"
+header "3. Readiness Checks"
+if [ -n "$API_POD" ]; then
+  API_READY=$(request_health "$API_POD" 15051 readyz)
+  assert_json "$API_READY" '.httpStatus == 200 and (.body | fromjson | .status == "SERVING" and (.checks | any(.[]; .name == "postgres")))' \
+    "api-server readiness reports PostgreSQL"
 else
-  FAIL=$((FAIL + 1))
-  red "api-server readiness missing postgres check: $RESP"
+  assert_eq "present" "" "api-server pod exists for readiness check"
 fi
 
-# workflow-engine readiness should check postgres + temporal
-TOTAL=$((TOTAL + 1))
-RESP=$(kubectl exec -n "$NAMESPACE" "$WF_POD" -- wget -qO- --timeout=5 "http://127.0.0.1:15058/readyz" 2>/dev/null || echo "FAIL")
-if echo "$RESP" | grep -q '"postgres"'; then
-  PASS=$((PASS + 1))
-  green "workflow-engine readiness checks postgres"
+if [ -n "$WF_POD" ]; then
+  WF_READY=$(request_health "$WF_POD" 15058 readyz)
+  assert_json "$WF_READY" '.httpStatus == 200 and (.body | fromjson | .status == "SERVING" and (.checks | any(.[]; .name == "postgres")) and (.checks | any(.[]; .name == "temporal")))' \
+    "workflow-engine readiness reports PostgreSQL and Temporal"
+  TEMPORAL_NAMESPACE=$(kubectl exec -n "$NAMESPACE" "$WF_POD" -- node -e \
+    'process.stdout.write(process.env.TEMPORAL_NAMESPACE || "")' 2>/dev/null || true)
+  assert_eq "default" "$TEMPORAL_NAMESPACE" "workflow-engine uses registered Temporal namespace"
 else
-  FAIL=$((FAIL + 1))
-  red "workflow-engine readiness missing postgres check: $RESP"
+  assert_eq "present" "" "workflow-engine pod exists for readiness check"
 fi
 
-TOTAL=$((TOTAL + 1))
-RESP=$(kubectl exec -n "$NAMESPACE" "$WF_POD" -- wget -qO- --timeout=5 "http://127.0.0.1:15058/readyz" 2>/dev/null || echo "FAIL")
-if echo "$RESP" | grep -q '"temporal"'; then
-  PASS=$((PASS + 1))
-  green "workflow-engine readiness checks temporal"
+header "4. Dependency and Sandbox Kubernetes Access"
+if [ -n "$API_POD" ]; then
+  assert_json "$API_READY" '.body | fromjson | (.checks | any(.[]; .name == "postgres" and .status == "healthy"))' \
+    "api-server can query PostgreSQL"
 else
-  FAIL=$((FAIL + 1))
-  red "workflow-engine readiness missing temporal check: $RESP"
+  assert_eq "present" "" "api-server pod exists for PostgreSQL check"
 fi
 
-# ═══════════════════════════════════════════════════════════════════
-# TEST SUITE 4: NetworkPolicy — services can reach dependencies
-# ═══════════════════════════════════════════════════════════════════
-header "4. Network Connectivity"
-
-# api-server can reach postgres
-TOTAL=$((TOTAL + 1))
-PG_OK=$(kubectl exec -n "$NAMESPACE" "$API_POD" -- wget -qO- --timeout=3 "http://127.0.0.1:15051/readyz" 2>/dev/null || echo "FAIL")
-if echo "$PG_OK" | grep -q '"postgres":"healthy"'; then
-  PASS=$((PASS + 1))
-  green "api-server → postgres reachable"
+if [ -n "$WF_POD" ]; then
+  assert_json "$WF_READY" '.body | fromjson | (.checks | any(.[]; .name == "postgres" and .status == "healthy")) and (.checks | any(.[]; .name == "temporal" and .status == "healthy"))' \
+    "workflow-engine can reach PostgreSQL and Temporal"
 else
-  FAIL=$((FAIL + 1))
-  red "api-server → postgres unreachable: $PG_OK"
+  assert_eq "present" "" "workflow-engine pod exists for dependency check"
 fi
 
-# workflow-engine can reach postgres
-TOTAL=$((TOTAL + 1))
-WF_PG=$(kubectl exec -n "$NAMESPACE" "$WF_POD" -- wget -qO- --timeout=5 "http://127.0.0.1:15058/readyz" 2>/dev/null || echo "FAIL")
-if echo "$WF_PG" | grep -q '"postgres":"healthy"'; then
-  PASS=$((PASS + 1))
-  green "workflow-engine → postgres reachable"
+if [ -n "$SANDBOX_POD" ]; then
+  SANDBOX_READY=$(request_health "$SANDBOX_POD" 15054 readyz)
+  assert_json "$SANDBOX_READY" '.httpStatus == 200 and (.body | fromjson | .status == "SERVING")' \
+    "sandbox-runtime can access the Kubernetes API"
 else
-  FAIL=$((FAIL + 1))
-  red "workflow-engine → postgres unreachable: $WF_PG"
+  assert_eq "present" "" "sandbox-runtime pod exists for Kubernetes API check"
 fi
 
-# ═══════════════════════════════════════════════════════════════════
-# TEST SUITE 5: Health response format matches contract
-# ═══════════════════════════════════════════════════════════════════
-header "5. Health Response Format"
-
-for PORT in 15051 15053 15054 15057 15058; do
-  TOTAL=$((TOTAL + 1))
-  RESP=$(kubectl exec -n "$NAMESPACE" "$API_POD" -- wget -qO- --timeout=3 "http://127.0.0.1:$PORT/healthz" 2>/dev/null || echo "FAIL")
-  HAS_VERSION=$(echo "$RESP" | grep -c '"version"' || true)
-  HAS_UPTIME=$(echo "$RESP" | grep -c '"uptime_s"' || true)
-  HAS_TIMESTAMP=$(echo "$RESP" | grep -c '"timestamp"' || true)
-  if [ "$HAS_VERSION" -ge 1 ] && [ "$HAS_UPTIME" -ge 1 ] && [ "$HAS_TIMESTAMP" -ge 1 ]; then
-    PASS=$((PASS + 1))
-    green "port $PORT health response has contract fields"
-  else
-    FAIL=$((FAIL + 1))
-    red "port $PORT health response missing contract fields: $RESP"
-  fi
+SANDBOX_SUBJECT="system:serviceaccount:${NAMESPACE}:${NAMESPACE}-sandbox-runtime"
+APP_SUBJECT="system:serviceaccount:${NAMESPACE}:${NAMESPACE}-e-gaop-app"
+APP_SA_AUTOMOUNT=$(kubectl get serviceaccount "${NAMESPACE}-e-gaop-app" -n "$NAMESPACE" \
+  -o jsonpath='{.automountServiceAccountToken}')
+assert_eq "false" "$APP_SA_AUTOMOUNT" "shared application account does not mount Kubernetes tokens"
+APP_CAN_CREATE_PODS=$(kubectl auth can-i create pods --as="$APP_SUBJECT" -n "$NAMESPACE" || true)
+assert_eq "no" "$APP_CAN_CREATE_PODS" "shared application account cannot create Kubernetes pods"
+for permission in "get pods" "list pods" "create pods" "delete pods" "create pods/exec"; do
+  verb="${permission%% *}"
+  resource="${permission#* }"
+  result=$(kubectl auth can-i "$verb" "$resource" --as="$SANDBOX_SUBJECT" -n "$NAMESPACE" || true)
+  assert_eq "yes" "$result" "sandbox service account may $permission"
 done
 
-# ═══════════════════════════════════════════════════════════════════
-# TEST SUITE 6: api-server users table exists
-# ═══════════════════════════════════════════════════════════════════
-header "6. Database Schema"
-
-TOTAL=$((TOTAL + 1))
-TABLE_EXISTS=$(kubectl exec -n "$NAMESPACE" "$API_POD" -- wget -qO- --timeout=5 "http://127.0.0.1:15051/readyz" 2>/dev/null || echo "FAIL")
-if echo "$TABLE_EXISTS" | grep -q '"postgres":"healthy"'; then
-  PASS=$((PASS + 1))
-  green "api-server postgres connection healthy (users table must exist)"
+header "5. Application Database Schema"
+POSTGRES_POD=$(get_pod postgresql)
+if [ -n "$POSTGRES_POD" ]; then
+  POSTGRES_PASSWORD=$(kubectl get secret egaop-e-gaop-managed-secrets -n "$NAMESPACE" \
+    -o jsonpath='{.data.postgres-password}' | base64 --decode)
+  USERS_TABLE=$(kubectl exec -n "$NAMESPACE" "$POSTGRES_POD" -- \
+    env "PGPASSWORD=$POSTGRES_PASSWORD" psql \
+      --host=127.0.0.1 --connect-timeout=5 --username=egaop --dbname=egaop \
+      --no-align --tuples-only \
+      --command="SELECT to_regclass('public.users') IS NOT NULL" 2>/dev/null || echo "query-failed")
+  assert_eq "t" "$USERS_TABLE" "users table exists in the application database"
+  for database in temporal temporal_visibility; do
+    SCHEMA_TABLE=$(kubectl exec -n "$NAMESPACE" "$POSTGRES_POD" -- \
+      env "PGPASSWORD=$POSTGRES_PASSWORD" psql \
+        --host=127.0.0.1 --connect-timeout=5 --username=egaop --dbname="$database" \
+        --no-align --tuples-only \
+        --command="SELECT to_regclass('public.schema_version') IS NOT NULL" 2>/dev/null || echo "query-failed")
+    assert_eq "t" "$SCHEMA_TABLE" "$database Temporal schema is initialized"
+  done
+  unset POSTGRES_PASSWORD
 else
-  FAIL=$((FAIL + 1))
-  red "api-server postgres connection failed: $TABLE_EXISTS"
+  assert_eq "present" "" "PostgreSQL pod exists for schema check"
 fi
 
-# ═══════════════════════════════════════════════════════════════════
-# SUMMARY
-# ═══════════════════════════════════════════════════════════════════
 echo ""
 printf "\033[1m══════════════════════════════════════\033[0m\n"
 printf "  Total: %d  Passed: \033[32m%d\033[0m  Failed: \033[31m%d\033[0m\n" "$TOTAL" "$PASS" "$FAIL"
