@@ -298,7 +298,90 @@ jobs:
             echo ""
             echo "=== Temporal Schema Job ==="
             kubectl describe job egaop-temporal-schema -n egaop
-            kubectl logs job/egaop-temporal-schema -n egaop --all-containers=true --tail=100
+            schema_job_json="$(kubectl get job egaop-temporal-schema -n egaop -o json)"
+            printf '%s\n' "$schema_job_json" | jq -r '
+              .spec.template.spec.initContainers[]
+              | select(.name == "setup-default-store" or .name == "setup-visibility-store" or .name == "update-default-store" or .name == "update-visibility-store")
+              | . as $container
+              | (.env[] | select(.name == "SQL_DATABASE") | .value) as $database
+              | "schema_container=\($container.name) SQL_DATABASE=\($database)"'
+
+            schema_pods="$(kubectl get pods -n egaop -l job-name=egaop-temporal-schema -o name)"
+            if [ -z "$schema_pods" ]; then
+              echo "No Temporal schema Job pods found"
+            fi
+            for pod in $schema_pods; do
+              for container in setup-default-store update-default-store setup-visibility-store update-visibility-store done; do
+                echo "=== Schema pod $pod container $container: full logs ==="
+                kubectl logs "$pod" -n egaop -c "$container" --timestamps=true --tail=-1 || \
+                  echo "Logs unavailable for $pod container $container"
+              done
+            done
+
+            echo ""
+            echo "=== Temporal Server Config Database Names ==="
+            temporal_config_json="$(kubectl get configmap egaop-temporal-config -n egaop -o json)"
+            server_databases="$(printf '%s\n' "$temporal_config_json" | node -e '
+              const fs = require("fs");
+              const YAML = require("yaml");
+              const configMap = JSON.parse(fs.readFileSync(0, "utf8"));
+              const config = YAML.parse(configMap.data["config_template.yaml"], { mapAsMap: true });
+              const datastores = config.get("persistence").get("datastores");
+              console.log(datastores.get("default").get("sql").get("databaseName"));
+              console.log(datastores.get("visibility").get("sql").get("databaseName"));
+            ')"
+            server_default_db="$(printf '%s\n' "$server_databases" | sed -n '1p')"
+            server_visibility_db="$(printf '%s\n' "$server_databases" | sed -n '2p')"
+            echo "server_config persistence.datastores.default.sql.databaseName=$server_default_db"
+            echo "server_config persistence.datastores.visibility.sql.databaseName=$server_visibility_db"
+
+            default_store_db="$(printf '%s\n' "$schema_job_json" | jq -r '
+              .spec.template.spec.initContainers[]
+              | select(.name == "update-default-store")
+              | .env[] | select(.name == "SQL_DATABASE") | .value')"
+            visibility_store_db="$(printf '%s\n' "$schema_job_json" | jq -r '
+              .spec.template.spec.initContainers[]
+              | select(.name == "update-visibility-store")
+              | .env[] | select(.name == "SQL_DATABASE") | .value')"
+            schema_user="$(printf '%s\n' "$schema_job_json" | jq -r '
+              .spec.template.spec.initContainers[]
+              | select(.name == "update-default-store")
+              | .env[] | select(.name == "SQL_USER") | .value')"
+            visibility_schema_user="$(printf '%s\n' "$schema_job_json" | jq -r '
+              .spec.template.spec.initContainers[]
+              | select(.name == "update-visibility-store")
+              | .env[] | select(.name == "SQL_USER") | .value')"
+            echo "schema_job default_store SQL_DATABASE=$default_store_db SQL_USER=$schema_user"
+            echo "schema_job visibility_store SQL_DATABASE=$visibility_store_db SQL_USER=$visibility_schema_user"
+
+            echo ""
+            echo "=== Temporal SQL Databases: Tables and schema_version Rows (Read Only) ==="
+            postgres_pod="$(kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql \
+              -o jsonpath='{.items[0].metadata.name}')"
+            if [ -z "$postgres_pod" ]; then
+              echo "PostgreSQL pod unavailable; SQL catalog inspection not run"
+            else
+              postgres_container="$(kubectl get pod "$postgres_pod" -n egaop \
+                -o jsonpath='{.spec.containers[0].name}')"
+              seen_databases="|"
+              for database in "$default_store_db" "$visibility_store_db" \
+                "$server_default_db" "$server_visibility_db" temporal temporal_visibility; do
+                if [ -z "$database" ] || [[ ! "$database" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                  echo "Skipping empty or invalid database name: $database"
+                  continue
+                fi
+                case "$seen_databases" in
+                  *"|$database|"*) continue ;;
+                esac
+                seen_databases="${seen_databases}${database}|"
+                echo "=== database=$database: \dt and schema_version rows ==="
+                kubectl exec "$postgres_pod" -n egaop -c "$postgres_container" -- \
+                  sh -ec 'PGOPTIONS="-c default_transaction_read_only=on" PGPASSWORD="$POSTGRES_PASSWORD" psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$1" -v ON_ERROR_STOP=1 -c "\dt" -c "SELECT * FROM schema_version;"' \
+                  sh "$database"
+                sql_status=$?
+                echo "psql_exit_code=$sql_status"
+              done
+            fi
 
             echo ""
             echo "=== Temporal Frontend Readiness, Restarts, and Logs ==="
