@@ -210,7 +210,7 @@ jobs:
           kubectl wait --for=condition=ready pod \
             -l app.kubernetes.io/part-of=e-gaop \
             -n egaop \
-            --timeout=180s
+            --timeout=300s
 
       # ─── Run Integration Tests ───────────────────────────────────────────────
       - name: Run integration tests

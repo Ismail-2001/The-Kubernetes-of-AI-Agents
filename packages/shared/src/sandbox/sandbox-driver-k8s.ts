@@ -63,6 +63,7 @@ export class K8sSandboxDriver implements SandboxDriver {
   async health(): Promise<boolean> {
     await this.ensure();
     try {
+      await this.runtime!.ensure();
       await this.runtime!.getApi().listNamespacedPod({ namespace: process.env.K8S_NAMESPACE || "egaop", limit: 1 });
       return true;
     } catch {
