@@ -411,7 +411,7 @@ admin-console:
     memoryTarget: 80
 
 # ─── Database Migration ─────────────────────────────────────────────────────
-# Runs as a pre-install/pre-upgrade Helm hook Job.
+# Runs as a post-install/post-upgrade Helm hook Job.
 # Uses postgres:16 image with psql to apply all migration SQL files in order.
 migration:
   enabled: true

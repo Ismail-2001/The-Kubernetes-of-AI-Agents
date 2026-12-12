@@ -8,4 +8,5 @@ data:
   API_SERVER_GRPC_PORT: "{{ .Values.grpcPort }}"
   API_SERVER_HEALTH_PORT: "{{ .Values.healthPort }}"
   API_SERVER_REST_PORT: "{{ .Values.restPort }}"
+  TEMPORAL_NAMESPACE: {{ .Values.temporalNamespace | default "egaop" | quote }}
 {{- end }}

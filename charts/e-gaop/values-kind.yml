@@ -52,6 +52,11 @@ postgresql:
     persistence:
       enabled: true
       size: 1Gi
+    initdb:
+      scripts:
+        create-temporal-databases.sql: |
+          CREATE DATABASE temporal OWNER egaop;
+          CREATE DATABASE temporal_visibility OWNER egaop;
   auth:
     username: egaop
     database: egaop
@@ -83,6 +88,7 @@ redis:
 
 temporal:
   enabled: true
+  namespace: default
   server:
     replicaCount: 1
     persistence:
@@ -662,7 +668,7 @@ otelCollector:
   enabled: false
 
 migration:
-  enabled: true
+  enabled: false
 
 # Phase 4 — Kind-sized quotas (headroom above current ~18.5 CPU limits used)
 # Phase 5: raised limits.cpu 24→32 for Loki+Promtail+Grafana headroom
@@ -751,6 +757,7 @@ tempo:
 api-server:
   # One replica per service keeps the single-node CI Kind cluster schedulable.
   replicas: 1
+  temporalNamespace: default
   tls:
     certManager:
       enabled: false
@@ -765,6 +772,7 @@ api-server:
 
 workflow-engine:
   replicas: 1
+  temporalNamespace: default
   tls:
     certManager:
       enabled: false
@@ -823,6 +831,7 @@ tool-proxy:
 
 sandbox-runtime:
   replicas: 1
+  driver: k8s
   tls:
     certManager:
       enabled: false

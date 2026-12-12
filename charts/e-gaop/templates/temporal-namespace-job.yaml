@@ -1,0 +1,61 @@
+{{- if .Values.temporal.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-temporal-namespace
+  namespace: {{ include "e-gaop.namespace" . }}
+  labels:
+    app.kubernetes.io/name: temporal-namespace
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  activeDeadlineSeconds: 600
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: create-namespace
+          image: "{{ .Values.temporal.admintools.image.repository }}:{{ .Values.temporal.admintools.image.tag }}"
+          imagePullPolicy: {{ .Values.temporal.admintools.image.pullPolicy }}
+          env:
+            - name: TEMPORAL_NAMESPACE
+              value: {{ .Values.temporal.namespace | quote }}
+            - name: TEMPORAL_ADDRESS
+              value: {{ printf "%s-temporal-frontend.%s.svc:7233" .Release.Name .Release.Namespace | quote }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              attempt=1
+              while [ "$attempt" -le 60 ]; do
+                if ! temporal --address "$TEMPORAL_ADDRESS" \
+                  --client-connect-timeout 5s \
+                  --command-timeout 10s \
+                  operator cluster health >/dev/null 2>&1; then
+                  echo "Temporal is not ready (attempt $attempt/60)"
+                  sleep 5
+                  attempt=$((attempt + 1))
+                  continue
+                fi
+                if temporal --address "$TEMPORAL_ADDRESS" \
+                  --client-connect-timeout 5s \
+                  --command-timeout 10s \
+                  operator namespace describe "$TEMPORAL_NAMESPACE" >/dev/null 2>&1; then
+                  echo "Temporal namespace $TEMPORAL_NAMESPACE is already registered"
+                  exit 0
+                fi
+                if temporal --address "$TEMPORAL_ADDRESS" \
+                  --client-connect-timeout 5s \
+                  --command-timeout 10s \
+                  operator namespace create --namespace "$TEMPORAL_NAMESPACE"; then
+                  exit 0
+                fi
+                sleep 5
+                attempt=$((attempt + 1))
+              done
+              echo "Timed out registering Temporal namespace $TEMPORAL_NAMESPACE"
+              exit 1
+{{- end }}

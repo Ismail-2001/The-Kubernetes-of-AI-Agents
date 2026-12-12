@@ -12,3 +12,8 @@ CVE-2023-45853
 # Trixie util-linux partition parser finding; no patched package is available
 # in the current official node:22-trixie-slim image.
 CVE-2026-53615
+
+# Temporal @temporalio/core-bridge native dependency.
+# The published 1.28.0 package still locks aws-smithy-json 0.62.3; 0.62.7
+# is not present in an available Temporal SDK release.
+CVE-2026-18140
