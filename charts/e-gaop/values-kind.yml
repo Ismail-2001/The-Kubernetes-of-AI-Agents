@@ -52,6 +52,11 @@ postgresql:
     persistence:
       enabled: true
       size: 1Gi
+    initdb:
+      scripts:
+        create-temporal-databases.sql: |
+          CREATE DATABASE temporal;
+          CREATE DATABASE temporal_visibility;
   auth:
     username: egaop
     database: egaop
@@ -662,7 +667,7 @@ otelCollector:
   enabled: false
 
 migration:
-  enabled: true
+  enabled: false
 
 # Phase 4 — Kind-sized quotas (headroom above current ~18.5 CPU limits used)
 # Phase 5: raised limits.cpu 24→32 for Loki+Promtail+Grafana headroom
