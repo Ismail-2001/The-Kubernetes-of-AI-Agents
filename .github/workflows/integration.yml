@@ -205,6 +205,30 @@ jobs:
             --timeout 5m
 
       # ─── Wait for Pods ───────────────────────────────────────────────────────
+      - name: Create Temporal namespace
+        run: |
+          kubectl run egaop-temporal-init \
+            --namespace egaop \
+            --image=temporalio/admin-tools:1.24.2-tctl-1.18.1-cli-0.13.0 \
+            --restart=Never \
+            --command -- sh -c '
+              for i in $(seq 1 60); do
+                if tctl --address egaop-temporal-frontend:7233 namespace describe egaop >/dev/null 2>&1; then
+                  echo "Temporal namespace egaop already exists"
+                  exit 0
+                fi
+                if tctl --address egaop-temporal-frontend:7233 namespace register -n egaop; then
+                  echo "Temporal namespace egaop registered"
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "Failed to register Temporal namespace egaop" >&2
+              exit 1
+            '
+          kubectl wait --for=condition=complete pod/egaop-temporal-init -n egaop --timeout=180s
+          kubectl delete pod egaop-temporal-init -n egaop --ignore-not-found
+
       - name: Wait for all pods to be ready
         run: |
           kubectl wait --for=condition=ready pod \

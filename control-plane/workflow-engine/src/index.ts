@@ -185,7 +185,19 @@ async function run() {
   await worker.run();
 }
 
-run().catch((err) => {
+async function runWithRetry(attempt = 1): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.warn({ err: message, attempt }, 'Temporal worker unavailable - retrying');
+    temporalConnected = false;
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    await runWithRetry(attempt + 1);
+  }
+}
+
+runWithRetry().catch((err) => {
   logger.error(err, 'Worker failed');
   process.exit(1);
 });
