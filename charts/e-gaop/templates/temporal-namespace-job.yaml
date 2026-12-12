@@ -9,7 +9,7 @@ metadata:
     app.kubernetes.io/instance: {{ .Release.Name }}
     app.kubernetes.io/managed-by: {{ .Release.Service }}
 spec:
-  activeDeadlineSeconds: 300
+  activeDeadlineSeconds: 600
   backoffLimit: 0
   template:
     spec:
@@ -31,12 +31,25 @@ spec:
             - |
               attempt=1
               while [ "$attempt" -le 60 ]; do
+                if ! temporal --address "$TEMPORAL_ADDRESS" \
+                  --client-connect-timeout 5s \
+                  --command-timeout 10s \
+                  operator cluster health >/dev/null 2>&1; then
+                  echo "Temporal is not ready (attempt $attempt/60)"
+                  sleep 5
+                  attempt=$((attempt + 1))
+                  continue
+                fi
                 if temporal --address "$TEMPORAL_ADDRESS" \
+                  --client-connect-timeout 5s \
+                  --command-timeout 10s \
                   operator namespace describe "$TEMPORAL_NAMESPACE" >/dev/null 2>&1; then
                   echo "Temporal namespace $TEMPORAL_NAMESPACE is already registered"
                   exit 0
                 fi
                 if temporal --address "$TEMPORAL_ADDRESS" \
+                  --client-connect-timeout 5s \
+                  --command-timeout 10s \
                   operator namespace create --namespace "$TEMPORAL_NAMESPACE"; then
                   exit 0
                 fi
