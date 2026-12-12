@@ -41,6 +41,8 @@ spec:
               value: "{{ .Values.grpcPort }}"
             - name: SANDBOX_DRIVER
               value: "{{ .Values.driver | default "docker" }}"
+            - name: K8S_NAMESPACE
+              value: "{{ .Release.Namespace }}"
 {{- include "e-gaop.coreSecrets" . | nindent 12 }}
 {{- include "e-gaop.probes" . | nindent 10 }}
           resources:
