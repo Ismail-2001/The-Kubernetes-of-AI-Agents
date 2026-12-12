@@ -212,13 +212,19 @@ jobs:
             --image=temporalio/admin-tools:1.24.2-tctl-1.18.1-cli-0.13.0 \
             --restart=Never \
             --command -- sh -c '
+              echo "Waiting for Temporal frontend..."
               for i in $(seq 1 60); do
+                echo "Namespace attempt $i"
                 if timeout 5s temporal operator namespace describe --namespace egaop --address egaop-temporal-frontend:7233 >/dev/null 2>&1; then
                   echo "Temporal namespace egaop already exists"
                   exit 0
                 fi
                 if timeout 5s temporal operator namespace create --namespace egaop --retention 24h --address egaop-temporal-frontend:7233 >/dev/null 2>&1; then
                   echo "Temporal namespace egaop registered"
+                  exit 0
+                fi
+                if timeout 5s tctl --address egaop-temporal-frontend:7233 namespace describe egaop >/dev/null 2>&1; then
+                  echo "Temporal namespace egaop already exists"
                   exit 0
                 fi
                 if timeout 5s tctl --address egaop-temporal-frontend:7233 namespace register -n egaop >/dev/null 2>&1; then
@@ -230,8 +236,23 @@ jobs:
               echo "Failed to register Temporal namespace egaop" >&2
               exit 1
             '
-          kubectl wait --for=condition=complete pod/egaop-temporal-init -n egaop --timeout=300s
+          for i in $(seq 1 300); do
+            status="$(kubectl get pod egaop-temporal-init -n egaop -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+            if [ "$status" = "Succeeded" ]; then
+              kubectl logs egaop-temporal-init -n egaop
+              kubectl delete pod egaop-temporal-init -n egaop --ignore-not-found
+              exit 0
+            fi
+            if [ "$status" = "Failed" ]; then
+              kubectl logs egaop-temporal-init -n egaop
+              exit 1
+            fi
+            sleep 1
+          done
+          kubectl logs egaop-temporal-init -n egaop
           kubectl delete pod egaop-temporal-init -n egaop --ignore-not-found
+          echo "Timed out waiting for Temporal namespace initialization" >&2
+          exit 1
 
       - name: Wait for all pods to be ready
         run: |
