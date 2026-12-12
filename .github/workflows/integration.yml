@@ -186,7 +186,7 @@ jobs:
             --set redis.auth.existingSecret=egaop-e-gaop-managed-secrets \
             --set secrets.postgresPassword="${POSTGRES_PASSWORD}" \
             --set secrets.redisPassword="${REDIS_PASSWORD}" \
-            --set migration.enabled=true \
+            --set migration.enabled=false \
             --set temporal.server.config.persistence.default.sql.host=egaop-postgresql \
             --set temporal.server.config.persistence.visibility.sql.host=egaop-postgresql \
             --set temporal.server.config.persistence.default.sql.existingSecret=egaop-e-gaop-managed-secrets \
@@ -260,6 +260,15 @@ jobs:
           kubectl describe jobs -n egaop -l app.kubernetes.io/component=migration || true
           for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/component=migration -o name); do
             kubectl describe -n egaop "$pod" || true
+          done
+          echo ""
+          echo "=== PostgreSQL Pod, Service, and Endpoints ==="
+          kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o wide || true
+          kubectl get service, endpoints -n egaop egaop-postgresql -o wide || true
+          for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o name); do
+            kubectl describe -n egaop "$pod" || true
+            kubectl logs -n egaop "$pod" --all-containers=true --tail=100 || true
+            kubectl logs -n egaop "$pod" --all-containers=true --previous --tail=100 || true
           done
           echo ""
           echo "=== Temporal Schema Job ==="
