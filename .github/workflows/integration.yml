@@ -230,7 +230,7 @@ jobs:
             fi
             if [[ "$job_conditions" == *"Failed=True"* ]]; then
               echo "Job $namespace_job failed:"
-              kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=100 || true
+              kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=400 || true
               kubectl describe job "$namespace_job" -n egaop || true
               exit 1
             fi
@@ -238,7 +238,7 @@ jobs:
           done
           if [[ "$job_conditions" != *"Complete=True"* ]]; then
             echo "Timed out waiting for job $namespace_job to complete"
-            kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=100 || true
+            kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=400 || true
             kubectl describe job "$namespace_job" -n egaop || true
             exit 1
           fi
@@ -293,7 +293,7 @@ jobs:
             echo "=== Temporal Namespace Job Status ==="
             kubectl get job egaop-temporal-namespace -n egaop -o yaml | sed -n '/^status:/,$p'
             kubectl describe job egaop-temporal-namespace -n egaop
-            kubectl logs job/egaop-temporal-namespace -n egaop --all-containers=true --tail=100
+            kubectl logs job/egaop-temporal-namespace -n egaop --all-containers=true --tail=400
 
             echo ""
             echo "=== Temporal Schema Job ==="
@@ -345,7 +345,7 @@ jobs:
                           imagePullPolicy: "IfNotPresent",
                           env: [{name: "TEMPORAL_ADDRESS", value: $address}],
                           command: ["/bin/sh", "-ec"],
-                          args: ["temporal --address \"$TEMPORAL_ADDRESS\" --client-connect-timeout 5s --command-timeout 10s operator cluster health"]
+                          args: ["timeout 15s temporal --address \"$TEMPORAL_ADDRESS\" operator cluster health"]
                         }]
                       }
                     }' | kubectl apply -f -
@@ -363,7 +363,7 @@ jobs:
                         imagePullPolicy: "IfNotPresent",
                         env: [{name: "TEMPORAL_ADDRESS", value: $address}],
                         command: ["/bin/sh", "-ec"],
-                        args: ["temporal --address \"$TEMPORAL_ADDRESS\" --client-connect-timeout 5s --command-timeout 10s operator cluster health"]
+                        args: ["timeout 15s temporal --address \"$TEMPORAL_ADDRESS\" operator cluster health"]
                       }]
                     }
                   }' | kubectl apply -f -
@@ -394,13 +394,43 @@ jobs:
             if [ -z "$workflow_engine_pods" ]; then
               echo "No workflow-engine pod found"
             fi
+            prometheus_portforward_pid=""
+            if [ -n "$workflow_engine_pods" ] && kubectl get service egaop-prometheus-server -n egaop >/dev/null 2>&1; then
+              kubectl port-forward -n egaop service/egaop-prometheus-server 19090:80 \
+                >kind-diagnostics/prometheus-port-forward.log 2>&1 &
+              prometheus_portforward_pid=$!
+              for attempt in $(seq 1 10); do
+                if curl --silent --fail http://127.0.0.1:19090/-/ready >/dev/null; then
+                  break
+                fi
+                sleep 1
+              done
+            fi
             for pod in $workflow_engine_pods; do
               kubectl describe "$pod" -n egaop
               kubectl logs "$pod" -n egaop --all-containers=true --tail=100
               kubectl logs "$pod" -n egaop --all-containers=true --previous --tail=100
               echo "Current metrics-server snapshot (not peak usage):"
-              kubectl top "$pod" -n egaop --containers
+              pod_name="${pod#pod/}"
+              kubectl top pod "$pod_name" -n egaop --containers
+              if [ -n "$prometheus_portforward_pid" ] && curl --silent --fail http://127.0.0.1:19090/-/ready >/dev/null; then
+                peak_query="max(max_over_time(container_memory_working_set_bytes{namespace=\"egaop\",pod=\"$pod_name\",container=\"workflow-engine\"}[1h]))"
+                echo "Prometheus maximum sampled working set over the preceding hour:"
+                curl --get --silent --show-error --fail \
+                  --data-urlencode "query=$peak_query" \
+                  http://127.0.0.1:19090/api/v1/query |
+                  jq -r 'if (.data.result | length) == 0 then "No matching Prometheus samples" else .data.result[] | "pod=\(.metric.pod) container=\(.metric.container) peak_bytes=\(.value[1]) peak_MiB=\((.value[1] | tonumber) / 1048576)" end'
+              else
+                echo "Prometheus sampled peak unavailable (service or query endpoint not ready)"
+                if [ -f kind-diagnostics/prometheus-port-forward.log ]; then
+                  cat kind-diagnostics/prometheus-port-forward.log
+                fi
+              fi
             done
+            if [ -n "$prometheus_portforward_pid" ]; then
+              kill "$prometheus_portforward_pid" 2>/dev/null || true
+              wait "$prometheus_portforward_pid" 2>/dev/null || true
+            fi
 
             echo ""
             echo "=== PostgreSQL Pod, Service, and Logs ==="
