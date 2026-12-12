@@ -230,7 +230,7 @@ jobs:
             fi
             if [[ "$job_conditions" == *"Failed=True"* ]]; then
               echo "Job $namespace_job failed:"
-              kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=400 || true
+              kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=-1 || true
               kubectl describe job "$namespace_job" -n egaop || true
               exit 1
             fi
@@ -238,7 +238,7 @@ jobs:
           done
           if [[ "$job_conditions" != *"Complete=True"* ]]; then
             echo "Timed out waiting for job $namespace_job to complete"
-            kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=400 || true
+            kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=-1 || true
             kubectl describe job "$namespace_job" -n egaop || true
             exit 1
           fi
@@ -293,7 +293,7 @@ jobs:
             echo "=== Temporal Namespace Job Status ==="
             kubectl get job egaop-temporal-namespace -n egaop -o yaml | sed -n '/^status:/,$p'
             kubectl describe job egaop-temporal-namespace -n egaop
-            kubectl logs job/egaop-temporal-namespace -n egaop --all-containers=true --tail=400
+            kubectl logs job/egaop-temporal-namespace -n egaop --all-containers=true --tail=-1
 
             echo ""
             echo "=== Temporal Schema Job ==="
@@ -419,7 +419,7 @@ jobs:
                 curl --get --silent --show-error --fail \
                   --data-urlencode "query=$peak_query" \
                   http://127.0.0.1:19090/api/v1/query |
-                  jq -r 'if (.data.result | length) == 0 then "No matching Prometheus samples" else .data.result[] | "pod=\(.metric.pod) container=\(.metric.container) peak_bytes=\(.value[1]) peak_MiB=\((.value[1] | tonumber) / 1048576)" end'
+                  jq -r --arg pod "$pod_name" 'if (.data.result | length) == 0 then "No matching Prometheus samples" else .data.result[] | "pod=\($pod) container=workflow-engine peak_bytes=\(.value[1]) peak_MiB=\((.value[1] | tonumber) / 1048576)" end'
               else
                 echo "Prometheus sampled peak unavailable (service or query endpoint not ready)"
                 if [ -f kind-diagnostics/prometheus-port-forward.log ]; then
