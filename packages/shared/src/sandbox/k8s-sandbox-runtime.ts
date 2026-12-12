@@ -77,6 +77,10 @@ export class K8sSandboxRuntime {
     this.k8sApi = this.kc.makeApiClient(k8s.CoreV1Api as unknown);
   }
 
+  async ensure(): Promise<void> {
+    await this.ensureInit();
+  }
+
   getApi(): K8sApi {
     if (!this.k8sApi) throw new Error("K8sSandboxRuntime not initialized — call ensureInit() first");
     return this.k8sApi;

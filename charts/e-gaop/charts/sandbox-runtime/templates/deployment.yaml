@@ -22,7 +22,11 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/part-of: e-gaop
     spec:
+{{- if eq .Values.driver "k8s" }}
+      serviceAccountName: {{ .Release.Name }}-sandbox-runtime
+{{- else }}
 {{- include "e-gaop.serviceAccountName" . | nindent 6 }}
+{{- end }}
 {{- include "e-gaop.podSecurityContext" . | nindent 6 }}
       containers:
         - name: sandbox-runtime
@@ -39,6 +43,10 @@ spec:
 {{- include "e-gaop.commonEnv" (dict "serviceName" "sandbox-runtime" "healthPort" .Values.healthPort) | nindent 12 }}
             - name: SERVICE_GRPC_PORT
               value: "{{ .Values.grpcPort }}"
+            - name: SANDBOX_DRIVER
+              value: "{{ .Values.driver | default "docker" }}"
+            - name: K8S_NAMESPACE
+              value: "{{ .Release.Namespace }}"
 {{- include "e-gaop.coreSecrets" . | nindent 12 }}
 {{- include "e-gaop.probes" . | nindent 10 }}
           resources:

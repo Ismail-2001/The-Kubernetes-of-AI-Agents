@@ -1,4 +1,4 @@
-import { initTracing, shutdownTracing, validateSecrets, loadSecretsIntoEnv, buildHealthResponse, healthToHttpStatus, checkPostgres, checkSkipped } from "@e-gaop/shared";
+import { initTracing, shutdownTracing, validateSecrets, loadSecretsIntoEnv, buildHealthResponse, healthToHttpStatus, checkPostgres, checkGrpc } from "@e-gaop/shared";
 
 initTracing("workflow-engine");
 loadSecretsIntoEnv();
@@ -49,11 +49,16 @@ const healthServer = http.createServer(async (req, res) => {
   // ── Readiness: Can we accept traffic? (checks real dependencies) ──
   if (url === '/readyz') {
     const pool = await getPool();
+    const temporalCheck = temporalConnected
+      ? checkGrpc("temporal", temporalAddress)
+      : Promise.resolve({
+          name: "temporal",
+          status: "unhealthy" as const,
+          message: "workflow worker is not connected",
+        });
     const checks = await Promise.all([
       checkPostgres(() => pool.query("SELECT 1")),
-      temporalConnected
-        ? Promise.resolve({ name: "temporal" as const, status: "healthy" as const })
-        : checkSkipped("temporal", "not connected — running in degraded mode"),
+      temporalCheck,
     ]);
 
     const response = buildHealthResponse("workflow-engine", SERVICE_VERSION, startTime, checks);
@@ -131,7 +136,7 @@ async function run() {
   // Retry the initial connect: temporal is briefly unavailable during rolling
   // restarts and cluster resume. A one-shot attempt left this pod permanently
   // degraded (readiness: temporal unhealthy) with no recovery path.
-  // Readiness reports temporal as degraded-but-200 until connect succeeds.
+  // Readiness remains NOT_SERVING until the worker is connected.
   for (let attempt = 1; ; attempt++) {
     try {
       connection = await NativeConnection.connect({
@@ -150,22 +155,33 @@ async function run() {
       await new Promise((resolve) => setTimeout(resolve, 5000));
     }
   }
-  temporalConnected = true;
-
   // Load real temporal activities (with gRPC calls to policy-plane, sandbox-runtime, etc.)
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const activitiesModule = require(path.join(__dirname, 'temporal', 'activities'));
   logger.info({ activities: Object.keys(activitiesModule) }, 'Loaded temporal activities');
 
-  const worker = await Worker.create({
-    connection,
-    workflowsPath: path.join(__dirname, 'temporal', 'workflows'),
-    activities: activitiesModule,
-    taskQueue: process.env.TEMPORAL_TASK_QUEUE || 'egaop-agent-queue',
-    namespace: process.env.TEMPORAL_NAMESPACE || 'egaop',
-    maxConcurrentActivityTaskExecutions: 16,
-    maxConcurrentWorkflowTaskExecutions: 8,
-  });
+  let worker: Worker | undefined;
+  for (let attempt = 1; attempt <= 60; attempt++) {
+    try {
+      worker = await Worker.create({
+        connection,
+        workflowsPath: path.join(__dirname, 'temporal', 'workflows'),
+        activities: activitiesModule,
+        taskQueue: process.env.TEMPORAL_TASK_QUEUE || 'egaop-agent-queue',
+        namespace: process.env.TEMPORAL_NAMESPACE || 'egaop',
+        maxConcurrentActivityTaskExecutions: 16,
+        maxConcurrentWorkflowTaskExecutions: 8,
+      });
+      break;
+    } catch (err) {
+      logger.warn({ err: err instanceof Error ? err.message : String(err), attempt }, 'Temporal namespace is not ready - retrying worker startup');
+      temporalConnected = false;
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+  }
+  if (!worker) {
+    throw new Error('Temporal worker could not start after namespace retry timeout');
+  }
 
   temporalConnected = true;
   logger.info('Workflow Engine worker started');

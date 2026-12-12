@@ -186,7 +186,7 @@ jobs:
             --set redis.auth.existingSecret=egaop-e-gaop-managed-secrets \
             --set secrets.postgresPassword="${POSTGRES_PASSWORD}" \
             --set secrets.redisPassword="${REDIS_PASSWORD}" \
-            --set migration.enabled=false \
+            --set migration.enabled=true \
             --set temporal.server.config.persistence.default.sql.host=egaop-postgresql \
             --set temporal.server.config.persistence.visibility.sql.host=egaop-postgresql \
             --set temporal.server.config.persistence.default.sql.existingSecret=egaop-e-gaop-managed-secrets \
@@ -204,13 +204,25 @@ jobs:
             --set policy-plane.tag=ci \
             --timeout 5m
 
-      # ─── Wait for Pods ───────────────────────────────────────────────────────
-      - name: Wait for all pods to be ready
+      # ─── Wait for dependencies in startup order ──────────────────────────────
+      - name: Wait for PostgreSQL, Temporal schema, and services
         run: |
+          kubectl wait --for=condition=Ready pod \
+            -l app.kubernetes.io/name=postgresql \
+            -n egaop \
+            --timeout=300s
+          kubectl wait --for=condition=Complete job/egaop-temporal-schema \
+            -n egaop \
+            --timeout=300s
+          for component in frontend history matching worker; do
+            kubectl rollout status "deployment/egaop-temporal-${component}" \
+              -n egaop \
+              --timeout=300s
+          done
           kubectl wait --for=condition=ready pod \
             -l app.kubernetes.io/part-of=e-gaop \
             -n egaop \
-            --timeout=180s
+            --timeout=300s
 
       # ─── Run Integration Tests ───────────────────────────────────────────────
       - name: Run integration tests
@@ -248,6 +260,17 @@ jobs:
           kubectl describe jobs -n egaop -l app.kubernetes.io/component=migration || true
           for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/component=migration -o name); do
             kubectl describe -n egaop "$pod" || true
+          done
+          echo ""
+          echo "=== Temporal Schema Job ==="
+          kubectl describe job egaop-temporal-schema -n egaop || true
+          kubectl logs job/egaop-temporal-schema -n egaop --all-containers=true --tail=100 || true
+          echo ""
+          echo "=== Temporal Pod Details and Current/Previous Logs ==="
+          for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/name=temporal -o name); do
+            kubectl describe -n egaop "$pod" || true
+            kubectl logs -n egaop "$pod" --all-containers=true --tail=100 || true
+            kubectl logs -n egaop "$pod" --all-containers=true --previous --tail=100 || true
           done
           echo ""
           echo "=== Namespace Resource Quotas ==="
