@@ -219,9 +219,29 @@ jobs:
               -n egaop \
               --timeout=300s
           done
-          kubectl wait --for=condition=Complete job/egaop-temporal-namespace \
-            -n egaop \
-            --timeout=300s
+          namespace_job=egaop-temporal-namespace
+          deadline=$((SECONDS + 300))
+          while (( SECONDS < deadline )); do
+            job_conditions="$(kubectl get job "$namespace_job" -n egaop \
+              -o jsonpath='{range .status.conditions[*]}{.type}={.status}{" "}{end}')"
+            if [[ "$job_conditions" == *"Complete=True"* ]]; then
+              echo "Job $namespace_job completed"
+              break
+            fi
+            if [[ "$job_conditions" == *"Failed=True"* ]]; then
+              echo "Job $namespace_job failed:"
+              kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=100 || true
+              kubectl describe job "$namespace_job" -n egaop || true
+              exit 1
+            fi
+            sleep 5
+          done
+          if [[ "$job_conditions" != *"Complete=True"* ]]; then
+            echo "Timed out waiting for job $namespace_job to complete"
+            kubectl logs "job/$namespace_job" -n egaop --all-containers=true --tail=100 || true
+            kubectl describe job "$namespace_job" -n egaop || true
+            exit 1
+          fi
           kubectl wait --for=condition=ready pod \
             -l app.kubernetes.io/part-of=e-gaop \
             -n egaop \
@@ -255,48 +275,151 @@ jobs:
       # ─── Collect Debug Info on Failure ────────────────────────────────────────
       - name: Collect debug info on failure
         if: failure()
+        shell: bash
         run: |
-          echo "=== Pods ==="
-          kubectl get pods -n egaop -o wide
-          echo ""
-          echo "=== Migration Job and Pod Details ==="
-          kubectl describe jobs -n egaop -l app.kubernetes.io/component=migration || true
-          for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/component=migration -o name); do
-            kubectl describe -n egaop "$pod" || true
-          done
-          echo ""
-          echo "=== PostgreSQL Pod, Service, and Endpoints ==="
-          kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o wide || true
-          kubectl get service,endpoints -n egaop egaop-postgresql -o wide || true
-          for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o name); do
-            kubectl describe -n egaop "$pod" || true
-            kubectl logs -n egaop "$pod" --all-containers=true --tail=100 || true
-            kubectl logs -n egaop "$pod" --all-containers=true --previous --tail=100 || true
-          done
-          echo ""
-          echo "=== Temporal Schema Job ==="
-          kubectl describe job egaop-temporal-schema -n egaop || true
-          kubectl logs job/egaop-temporal-schema -n egaop --all-containers=true --tail=100 || true
-          echo ""
-          echo "=== Temporal Namespace Job ==="
-          kubectl describe job egaop-temporal-namespace -n egaop || true
-          kubectl logs job/egaop-temporal-namespace -n egaop --all-containers=true --tail=100 || true
-          echo ""
-          echo "=== Temporal Pod Details and Current/Previous Logs ==="
-          for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/name=temporal -o name); do
-            kubectl describe -n egaop "$pod" || true
-            kubectl logs -n egaop "$pod" --all-containers=true --tail=100 || true
-            kubectl logs -n egaop "$pod" --all-containers=true --previous --tail=100 || true
-          done
-          echo ""
-          echo "=== Namespace Resource Quotas ==="
-          kubectl describe resourcequota -n egaop || true
-          echo ""
-          echo "=== Events ==="
-          kubectl get events -n egaop --sort-by='.lastTimestamp' | tail -100
-          echo ""
-          echo "=== Pod Logs (last 20 lines each) ==="
-          for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/part-of=e-gaop -o name); do
-            echo "--- $pod ---"
-            kubectl logs -n egaop $pod --tail=20 2>/dev/null || true
-          done
+          set +e
+          mkdir -p kind-diagnostics
+          {
+            echo "=== Pods and Jobs Across All Namespaces ==="
+            kubectl get pods,jobs -A -o wide
+
+            echo ""
+            echo "=== Temporal NetworkPolicy and Frontend Endpoint ==="
+            kubectl get networkpolicy -n egaop -o wide
+            kubectl describe networkpolicy -n egaop
+            kubectl get endpoints egaop-temporal-frontend -n egaop -o wide
+
+            echo ""
+            echo "=== Temporal Namespace Job Status ==="
+            kubectl get job egaop-temporal-namespace -n egaop -o yaml | sed -n '/^status:/,$p'
+            kubectl describe job egaop-temporal-namespace -n egaop
+            kubectl logs job/egaop-temporal-namespace -n egaop --all-containers=true --tail=100
+
+            echo ""
+            echo "=== Temporal Schema Job ==="
+            kubectl describe job egaop-temporal-schema -n egaop
+            kubectl logs job/egaop-temporal-schema -n egaop --all-containers=true --tail=100
+
+            echo ""
+            echo "=== Temporal Frontend Readiness, Restarts, and Logs ==="
+            frontend_pods="$(kubectl get pods -n egaop \
+              -l app.kubernetes.io/instance=egaop,app.kubernetes.io/component=frontend -o name)"
+            if [ -z "$frontend_pods" ]; then
+              echo "No Temporal frontend pod found"
+            fi
+            for pod in $frontend_pods; do
+              kubectl get "$pod" -n egaop -o jsonpath='{range .spec.containers[*]}container={.name}{" readinessProbe="}{.readinessProbe}{"\n"}{end}'
+              kubectl get "$pod" -n egaop -o jsonpath='{range .status.containerStatuses[*]}container={.name}{" restartCount="}{.restartCount}{"\n"}{end}'
+              kubectl logs "$pod" -n egaop --all-containers=true --tail=100
+              kubectl logs "$pod" -n egaop --all-containers=true --previous --tail=100
+            done
+
+            echo ""
+            echo "=== Temporal Health with Namespace Job Labels ==="
+            run_temporal_health_probe() {
+              probe_name="$1"
+              copy_job_labels="$2"
+              probe_image="$(kubectl get job egaop-temporal-namespace -n egaop \
+                -o jsonpath='{.spec.template.spec.containers[0].image}')"
+              probe_address="$(kubectl get job egaop-temporal-namespace -n egaop \
+                -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="TEMPORAL_ADDRESS")].value}')"
+              probe_image="${probe_image:-temporalio/admin-tools:1.24.2-tctl-1.18.1-cli-0.13.0}"
+              probe_address="${probe_address:-egaop-temporal-frontend.egaop.svc:7233}"
+              kubectl delete pod "$probe_name" -n egaop --ignore-not-found --wait=false
+              if [ "$copy_job_labels" = "true" ]; then
+                kubectl get job egaop-temporal-namespace -n egaop -o json |
+                  jq --arg name "$probe_name" --arg image "$probe_image" --arg address "$probe_address" '
+                    {
+                      apiVersion: "v1",
+                      kind: "Pod",
+                      metadata: {
+                        name: $name,
+                        namespace: "egaop",
+                        labels: (.metadata.labels // {})
+                      },
+                      spec: {
+                        restartPolicy: "Never",
+                        containers: [{
+                          name: "temporal-health",
+                          image: $image,
+                          imagePullPolicy: "IfNotPresent",
+                          env: [{name: "TEMPORAL_ADDRESS", value: $address}],
+                          command: ["/bin/sh", "-ec"],
+                          args: ["temporal --address \"$TEMPORAL_ADDRESS\" --client-connect-timeout 5s --command-timeout 10s operator cluster health"]
+                        }]
+                      }
+                    }' | kubectl apply -f -
+              else
+                jq -n --arg name "$probe_name" --arg image "$probe_image" --arg address "$probe_address" '
+                  {
+                    apiVersion: "v1",
+                    kind: "Pod",
+                    metadata: {name: $name, namespace: "egaop"},
+                    spec: {
+                      restartPolicy: "Never",
+                      containers: [{
+                        name: "temporal-health",
+                        image: $image,
+                        imagePullPolicy: "IfNotPresent",
+                        env: [{name: "TEMPORAL_ADDRESS", value: $address}],
+                        command: ["/bin/sh", "-ec"],
+                        args: ["temporal --address \"$TEMPORAL_ADDRESS\" --client-connect-timeout 5s --command-timeout 10s operator cluster health"]
+                      }]
+                    }
+                  }' | kubectl apply -f -
+              fi
+              for attempt in $(seq 1 6); do
+                phase="$(kubectl get pod "$probe_name" -n egaop -o jsonpath='{.status.phase}' 2>/dev/null)"
+                case "$phase" in
+                  Succeeded|Failed) break ;;
+                esac
+                sleep 5
+              done
+              kubectl get pod "$probe_name" -n egaop -o wide
+              kubectl get pod "$probe_name" -n egaop -o jsonpath='labels={.metadata.labels}{"\n"}'
+              kubectl logs "pod/$probe_name" -n egaop --all-containers=true --tail=100
+              kubectl describe pod "$probe_name" -n egaop
+              kubectl delete pod "$probe_name" -n egaop --ignore-not-found --wait=false
+            }
+            run_temporal_health_probe "temporal-health-job-labels-${GITHUB_RUN_ID}" true
+
+            echo ""
+            echo "=== Temporal Health with No Pod Labels ==="
+            run_temporal_health_probe "temporal-health-no-labels-${GITHUB_RUN_ID}" false
+
+            echo ""
+            echo "=== Workflow Engine Pod, Restarts, Logs, and Memory Snapshot ==="
+            workflow_engine_pods="$(kubectl get pods -n egaop \
+              -l app.kubernetes.io/name=workflow-engine -o name)"
+            if [ -z "$workflow_engine_pods" ]; then
+              echo "No workflow-engine pod found"
+            fi
+            for pod in $workflow_engine_pods; do
+              kubectl describe "$pod" -n egaop
+              kubectl logs "$pod" -n egaop --all-containers=true --tail=100
+              kubectl logs "$pod" -n egaop --all-containers=true --previous --tail=100
+              echo "Current metrics-server snapshot (not peak usage):"
+              kubectl top "$pod" -n egaop --containers
+            done
+
+            echo ""
+            echo "=== PostgreSQL Pod, Service, and Logs ==="
+            kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o wide
+            kubectl get service,endpoints -n egaop egaop-postgresql -o wide
+            for pod in $(kubectl get pods -n egaop -l app.kubernetes.io/name=postgresql -o name); do
+              kubectl describe -n egaop "$pod"
+              kubectl logs -n egaop "$pod" --all-containers=true --tail=100
+              kubectl logs -n egaop "$pod" --all-containers=true --previous --tail=100
+            done
+
+            echo ""
+            echo "=== Events Across All Namespaces ==="
+            kubectl get events -A --sort-by=.lastTimestamp
+          } 2>&1 | tee kind-diagnostics/diagnostics.txt
+
+      - name: Upload Kind failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kind-diagnostics-${{ github.run_id }}
+          path: kind-diagnostics/diagnostics.txt

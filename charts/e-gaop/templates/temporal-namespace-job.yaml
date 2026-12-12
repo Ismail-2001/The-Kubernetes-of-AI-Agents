@@ -29,12 +29,40 @@ spec:
             - -ec
           args:
             - |
+              frontend_host=${TEMPORAL_ADDRESS%:*}
+              frontend_port=${TEMPORAL_ADDRESS##*:}
+              echo "Temporal frontend address: $TEMPORAL_ADDRESS"
+              echo "DNS lookup for $frontend_host"
+              if getent hosts "$frontend_host"; then
+                echo "DNS lookup succeeded"
+              else
+                echo "DNS lookup failed"
+              fi
+              echo "TCP check for $frontend_host:$frontend_port"
+              if timeout 5 bash -c 'exec 3<>/dev/tcp/$1/$2' _ "$frontend_host" "$frontend_port"; then
+                echo "TCP connection succeeded"
+              else
+                echo "TCP connection failed"
+              fi
+
               attempt=1
               while [ "$attempt" -le 60 ]; do
-                if ! temporal --address "$TEMPORAL_ADDRESS" \
+                health_output=""
+                if health_output=$(temporal --address "$TEMPORAL_ADDRESS" \
                   --client-connect-timeout 5s \
                   --command-timeout 10s \
-                  operator cluster health >/dev/null 2>&1; then
+                  operator cluster health 2>&1); then
+                  health_status=0
+                else
+                  health_status=$?
+                fi
+                echo "Temporal cluster health attempt $attempt/60 (exit $health_status)"
+                if [ -n "$health_output" ]; then
+                  printf '%s\n' "$health_output" | sed -n '1,6p'
+                else
+                  echo "(no CLI output)"
+                fi
+                if [ "$health_status" -ne 0 ]; then
                   echo "Temporal is not ready (attempt $attempt/60)"
                   sleep 5
                   attempt=$((attempt + 1))
