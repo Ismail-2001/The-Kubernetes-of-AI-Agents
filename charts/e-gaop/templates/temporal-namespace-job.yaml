@@ -45,20 +45,24 @@ spec:
                 echo "TCP connection failed"
               fi
 
+              temporal_health() {
+                timeout 10s temporal --address "$TEMPORAL_ADDRESS" operator cluster health
+              }
+              temporal_command() {
+                timeout 10s temporal --address "$TEMPORAL_ADDRESS" "$@"
+              }
+
               attempt=1
               while [ "$attempt" -le 60 ]; do
                 health_output=""
-                if health_output=$(temporal --address "$TEMPORAL_ADDRESS" \
-                  --client-connect-timeout 5s \
-                  --command-timeout 10s \
-                  operator cluster health 2>&1); then
+                if health_output=$(temporal_health 2>&1); then
                   health_status=0
                 else
                   health_status=$?
                 fi
                 echo "Temporal cluster health attempt $attempt/60 (exit $health_status)"
                 if [ -n "$health_output" ]; then
-                  printf '%s\n' "$health_output" | sed -n '1,6p'
+                  printf '%s\n' "$health_output" | tail -n 6
                 else
                   echo "(no CLI output)"
                 fi
@@ -68,17 +72,11 @@ spec:
                   attempt=$((attempt + 1))
                   continue
                 fi
-                if temporal --address "$TEMPORAL_ADDRESS" \
-                  --client-connect-timeout 5s \
-                  --command-timeout 10s \
-                  operator namespace describe "$TEMPORAL_NAMESPACE" >/dev/null 2>&1; then
+                if temporal_command operator namespace describe "$TEMPORAL_NAMESPACE" >/dev/null 2>&1; then
                   echo "Temporal namespace $TEMPORAL_NAMESPACE is already registered"
                   exit 0
                 fi
-                if temporal --address "$TEMPORAL_ADDRESS" \
-                  --client-connect-timeout 5s \
-                  --command-timeout 10s \
-                  operator namespace create --namespace "$TEMPORAL_NAMESPACE"; then
+                if temporal_command operator namespace create --namespace "$TEMPORAL_NAMESPACE"; then
                   exit 0
                 fi
                 sleep 5

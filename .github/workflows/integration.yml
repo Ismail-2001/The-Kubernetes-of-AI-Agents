@@ -83,6 +83,54 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Validate Temporal namespace health command
+        shell: bash
+        run: |
+          set -euo pipefail
+          rendered_job="${RUNNER_TEMP}/temporal-namespace-job.yaml"
+          helm template egaop charts/e-gaop \
+            --namespace egaop \
+            --values charts/e-gaop/values-kind.yml \
+            --show-only templates/temporal-namespace-job.yaml > "$rendered_job"
+
+          job_values="$(node - "$rendered_job" <<'NODE'
+          const fs = require("fs");
+          const YAML = require("yaml");
+          const job = YAML.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const container = job?.spec?.template?.spec?.containers?.find((item) => item.name === "create-namespace");
+          if (!container?.image || !Array.isArray(container.args)) {
+            throw new Error("Rendered Temporal namespace Job is missing its image or args");
+          }
+          const script = container.args.join("\n");
+          const match = script.match(/temporal_health\(\)\s*\{\s*\n\s*(timeout\s+\S+\s+temporal\b[^\n]*)\n\s*\}/);
+          if (!match) {
+            throw new Error("Rendered Temporal namespace Job is missing the bounded temporal_health command");
+          }
+          console.log(container.image);
+          console.log(match[1].trim());
+          NODE
+          )"
+          admintools_image="$(printf '%s\n' "$job_values" | sed -n '1p')"
+          health_command="$(printf '%s\n' "$job_values" | sed -n '2p')"
+
+          echo "Running rendered health command from $admintools_image against an unreachable address"
+          set +e
+          health_output="$(docker run --rm \
+            --env TEMPORAL_ADDRESS=127.0.0.1:65535 \
+            --entrypoint /bin/sh \
+            "$admintools_image" -c "$health_command" 2>&1)"
+          health_status=$?
+          set -e
+          printf '%s\n' "$health_output"
+          if grep -Eiq 'unknown flag|unknown command' <<< "$health_output"; then
+            echo "Rendered Temporal health command uses an unsupported CLI argument"
+            exit 1
+          fi
+          if [ "$health_status" -eq 0 ] || ! grep -Eiq 'connection refused|failed reaching server|context deadline exceeded|unavailable' <<< "$health_output"; then
+            echo "Expected the rendered health command to fail with a connection error"
+            exit 1
+          fi
+
       # ─── Kind Cluster ────────────────────────────────────────────────────────
       - name: Create KinD cluster
         uses: helm/kind-action@v1
