@@ -64,8 +64,8 @@ run_postgres_query() {
 
   stderr_file=$(mktemp)
   if output=$(kubectl exec -n "$NAMESPACE" "$POSTGRES_POD" -- \
-    env "PGPASSWORD=$POSTGRES_PASSWORD" psql \
-      --host=127.0.0.1 --connect-timeout=5 --username=egaop --dbname="$database" \
+    env "PGPASSWORD=$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=5 psql \
+      --host=127.0.0.1 --username=egaop --dbname="$database" \
       --no-align --tuples-only \
       --command="$query" 2>"$stderr_file"); then
     status=0
