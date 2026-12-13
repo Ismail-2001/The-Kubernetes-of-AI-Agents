@@ -4,6 +4,7 @@ import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 import { createNamespaceServerInterceptor, encrypt, decrypt, extractNamespace, type EncryptedPayload } from "@e-gaop/shared";
 import { SecretRepository } from "./repository";
+import { buildSecretStoreHealthResponse } from "./health";
 import { upgradeLegacyRow } from "./migration";
 
 export const HEALTH_SERVICE: grpc.ServiceDefinition = {
@@ -133,7 +134,7 @@ export async function createServerBundle(config: {
   const healthServer = http.createServer((req, res) => {
     if (req.url === "/healthz" || req.url === "/readyz") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ status: "SERVING", service: "secret-store" }));
+      res.end(JSON.stringify(buildSecretStoreHealthResponse()));
     } else {
       res.writeHead(404);
       res.end();

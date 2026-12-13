@@ -16,6 +16,10 @@ import { RateLimiter, extractNamespace, getServerCredentials, getSandboxRegistry
 const SERVICE_VERSION = process.env.SERVICE_VERSION || "1.0.0";
 const healthStartTime = new Date();
 
+export function createToolProxyHealthResponse() {
+  return buildHealthResponse("tool-proxy", SERVICE_VERSION, healthStartTime, []);
+}
+
 const HEALTH_SERVICE: grpc.ServiceDefinition = {
   check: {
     path: "/grpc.health.v1.Health/Check",
@@ -584,8 +588,10 @@ if (process.env.NODE_ENV !== "test") {
 
   const healthServer = http.createServer((req, res) => {
     if (req.url === "/healthz") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ status: "SERVING", service: "tool-proxy" }));
+      const response = createToolProxyHealthResponse();
+      const code = healthToHttpStatus(response.status);
+      res.writeHead(code, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(response));
     } else if (req.url === "/readyz") {
       const response = buildHealthResponse("tool-proxy", SERVICE_VERSION, healthStartTime, []);
       const code = healthToHttpStatus(response.status);

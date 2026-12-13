@@ -1,4 +1,14 @@
-import { scanForPII, RateLimiter } from "../index";
+import { scanForPII, RateLimiter, createToolProxyHealthResponse } from "../index";
+
+describe("Tool Proxy - Health response", () => {
+  it("includes the shared health contract fields", () => {
+    const response = createToolProxyHealthResponse();
+
+    expect(typeof response.version).toBe("string");
+    expect(typeof response.uptime_s).toBe("number");
+    expect(typeof response.timestamp).toBe("string");
+  });
+});
 
 describe("Tool Proxy - Rate Limiter", () => {
   let limiter: RateLimiter;

@@ -1,5 +1,6 @@
 import http from "http";
 import { z } from "zod";
+import { buildHealthResponse, healthToHttpStatus } from "@e-gaop/shared";
 import { PolicyPlaneService, type PolicyInput } from "./service";
 
 // ─── Request Schema ───────────────────────────────────────────────────────
@@ -43,6 +44,8 @@ const ALLOWED_POLICY_PATHS = new Set([
 ]);
 
 const MAX_BODY_BYTES = 256 * 1024;
+const SERVICE_VERSION = process.env.SERVICE_VERSION || "1.0.0";
+const healthStartTime = new Date();
 
 function normalizeInput(
   raw: z.infer<typeof PolicyRequestSchema>["input"]
@@ -106,14 +109,15 @@ async function handle(
 
   if (url === "/healthz" || url === "/readyz") {
     const stats = getService().getStats();
-    const status = stats.circuitState === "OPEN" ? "NOT_SERVING" : "SERVING";
-    const code = stats.circuitState === "OPEN" ? 503 : 200;
-    sendJSON(res, code, {
-      status,
-      service: "policy-plane",
+    const response = buildHealthResponse("policy-plane", SERVICE_VERSION, healthStartTime, [{
+      name: "circuit_breaker",
+      status: stats.circuitState === "OPEN" ? "unhealthy" : "healthy",
+      message: `state: ${stats.circuitState}`,
+    }]);
+    sendJSON(res, healthToHttpStatus(response.status), {
+      ...response,
       circuit_breaker: stats.circuitState,
       cache_size: stats.cacheSize,
-      timestamp: new Date().toISOString(),
     });
     return;
   }
