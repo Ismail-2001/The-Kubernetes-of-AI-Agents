@@ -778,14 +778,13 @@ workflow-engine:
       enabled: false
   hpa:
     enabled: false
-  # Phase 7: request 128Mi → 192Mi so memory HPA (80%) no longer pegs at max
-  # (steady-state usage ~125Mi = 98% of 128Mi request → 65% of 192Mi)
+  # Runtime webpack bundling sampled a 511.64 MiB peak in CI at the prior 512Mi limit.
   resources:
     requests:
       cpu: 100m
-      memory: 192Mi
+      memory: 256Mi
     limits:
-      memory: 512Mi
+      memory: 1Gi
 
 llm-router:
   replicas: 1
