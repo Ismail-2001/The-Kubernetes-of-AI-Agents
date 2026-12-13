@@ -360,7 +360,11 @@ describe("Secret Store — gRPC integration", () => {
       if (!bundle) return;
       const res = await httpGet(`http://127.0.0.1:${bundle.healthPort}/healthz`);
       expect(res.statusCode).toBe(200);
-      expect(JSON.parse(res.body).status).toBe("SERVING");
+      const body = JSON.parse(res.body) as Record<string, unknown>;
+      expect(body.status).toBe("SERVING");
+      expect(typeof body.version).toBe("string");
+      expect(typeof body.uptime_s).toBe("number");
+      expect(typeof body.timestamp).toBe("string");
     });
 
     it("should return SERVING for /readyz", async () => {

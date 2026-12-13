@@ -6,6 +6,7 @@ set -euo pipefail
 NAMESPACE="egaop"
 PASS=0
 FAIL=0
+SKIPPED=0
 TOTAL=0
 
 green() { printf "\033[32m✓ %s\033[0m\n" "$1"; }
@@ -34,10 +35,59 @@ assert_json() {
   fi
 }
 
+skip_check() {
+  TOTAL=$((TOTAL + 1))
+  SKIPPED=$((SKIPPED + 1))
+  printf "SKIP: %s (%s)\n" "$1" "$2"
+}
+
+HELM_VALUES=$(helm get values egaop -n "$NAMESPACE" --all --output json)
+printf '%s' "$HELM_VALUES" | jq -e 'type == "object"' >/dev/null
+
+config_is_false() {
+  printf '%s' "$HELM_VALUES" | jq -e --arg key "$1" 'getpath($key | split(".")) == false' >/dev/null
+}
+
 get_pod() {
   kubectl get pod -n "$NAMESPACE" \
     -l "app.kubernetes.io/name=$1" \
     -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
+}
+
+run_postgres_query() {
+  local database="$1"
+  local query="$2"
+  local stderr_file
+  local output
+  local status
+  local error_line
+
+  stderr_file=$(mktemp)
+  if output=$(kubectl exec -n "$NAMESPACE" "$POSTGRES_POD" -- \
+    env "PGPASSWORD=$POSTGRES_PASSWORD" psql \
+      --host=127.0.0.1 --connect-timeout=5 --username=egaop --dbname="$database" \
+      --no-align --tuples-only \
+      --command="$query" 2>"$stderr_file"); then
+    status=0
+  else
+    status=$?
+  fi
+
+  error_line=$(head -n 1 "$stderr_file")
+  if [ -n "$POSTGRES_PASSWORD" ]; then
+    error_line=${error_line//"$POSTGRES_PASSWORD"/[REDACTED]}
+  fi
+  if [ -n "$error_line" ]; then
+    printf 'PostgreSQL stderr (database=%s): %s\n' "$database" "$error_line" >&2
+  elif [ "$status" -ne 0 ]; then
+    printf 'PostgreSQL query failed (database=%s): no stderr captured\n' "$database" >&2
+  fi
+  rm -f -- "$stderr_file"
+
+  if [ "$status" -ne 0 ]; then
+    return "$status"
+  fi
+  printf '%s' "$output"
 }
 
 request_health() {
@@ -87,7 +137,11 @@ for service_port in "${SERVICES[@]}"; do
   port="${service_port##*:}"
   pod=$(get_pod "$service")
   if [ -z "$pod" ]; then
-    assert_eq "present" "" "$service pod exists"
+    if [ "$service" = "observability-plane" ] && config_is_false "observability-plane.enabled"; then
+      skip_check "$service pod exists" "observability-plane.enabled=false"
+    else
+      assert_eq "present" "" "$service pod exists"
+    fi
     continue
   fi
   [ "$service" != "api-server" ] || API_POD="$pod"
@@ -167,18 +221,22 @@ POSTGRES_POD=$(get_pod postgresql)
 if [ -n "$POSTGRES_POD" ]; then
   POSTGRES_PASSWORD=$(kubectl get secret egaop-e-gaop-managed-secrets -n "$NAMESPACE" \
     -o jsonpath='{.data.postgres-password}' | base64 --decode)
-  USERS_TABLE=$(kubectl exec -n "$NAMESPACE" "$POSTGRES_POD" -- \
-    env "PGPASSWORD=$POSTGRES_PASSWORD" psql \
-      --host=127.0.0.1 --connect-timeout=5 --username=egaop --dbname=egaop \
-      --no-align --tuples-only \
-      --command="SELECT to_regclass('public.users') IS NOT NULL" 2>/dev/null || echo "query-failed")
-  assert_eq "t" "$USERS_TABLE" "users table exists in the application database"
+  if config_is_false "migration.enabled"; then
+    skip_check "users table exists in the application database" "migration.enabled=false"
+  else
+    if USERS_TABLE=$(run_postgres_query egaop "SELECT to_regclass('public.users') IS NOT NULL"); then
+      :
+    else
+      USERS_TABLE="query-failed"
+    fi
+    assert_eq "t" "$USERS_TABLE" "users table exists in the application database"
+  fi
   for database in temporal temporal_visibility; do
-    SCHEMA_TABLE=$(kubectl exec -n "$NAMESPACE" "$POSTGRES_POD" -- \
-      env "PGPASSWORD=$POSTGRES_PASSWORD" psql \
-        --host=127.0.0.1 --connect-timeout=5 --username=egaop --dbname="$database" \
-        --no-align --tuples-only \
-        --command="SELECT to_regclass('public.schema_version') IS NOT NULL" 2>/dev/null || echo "query-failed")
+    if SCHEMA_TABLE=$(run_postgres_query "$database" "SELECT to_regclass('public.schema_version') IS NOT NULL"); then
+      :
+    else
+      SCHEMA_TABLE="query-failed"
+    fi
     assert_eq "t" "$SCHEMA_TABLE" "$database Temporal schema is initialized"
   done
   unset POSTGRES_PASSWORD
@@ -188,8 +246,9 @@ fi
 
 echo ""
 printf "\033[1m══════════════════════════════════════\033[0m\n"
-printf "  Total: %d  Passed: \033[32m%d\033[0m  Failed: \033[31m%d\033[0m\n" "$TOTAL" "$PASS" "$FAIL"
+printf "  Total: %d  Passed: \033[32m%d\033[0m  Failed: \033[31m%d\033[0m  Skipped: %d\n" "$TOTAL" "$PASS" "$FAIL" "$SKIPPED"
 printf "\033[1m══════════════════════════════════════\033[0m\n"
+printf "Passed: %d  Failed: %d  Skipped: %d\n" "$PASS" "$FAIL" "$SKIPPED"
 
 if [ "$FAIL" -gt 0 ]; then
   exit 1

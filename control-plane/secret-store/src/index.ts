@@ -1,4 +1,4 @@
-import { initTracing, shutdownTracing, createNamespaceServerInterceptor, createServiceTokenServerInterceptor, createTraceServerInterceptor, validateSecrets, loadSecretsIntoEnv, createAuditEntry, buildHealthResponse, healthToHttpStatus, checkPostgres } from "@e-gaop/shared";
+import { initTracing, shutdownTracing, createNamespaceServerInterceptor, createServiceTokenServerInterceptor, createTraceServerInterceptor, validateSecrets, loadSecretsIntoEnv, createAuditEntry, healthToHttpStatus, checkPostgres } from "@e-gaop/shared";
 
 initTracing("secret-store");
 loadSecretsIntoEnv();
@@ -14,9 +14,7 @@ import pino from "pino";
 import { getServerCredentials, encrypt, decrypt, extractNamespace, type EncryptedPayload } from "@e-gaop/shared";
 import { SecretRepository } from "./repository";
 import { upgradeLegacyRow } from "./migration";
-
-const SERVICE_VERSION = process.env.SERVICE_VERSION || "1.0.0";
-const healthStartTime = new Date();
+import { buildSecretStoreHealthResponse } from "./health";
 
 const HEALTH_SERVICE: grpc.ServiceDefinition = {
   check: {
@@ -231,13 +229,15 @@ if (process.env.NODE_ENV !== "test") {
 
   const healthServer = http.createServer(async (req, res) => {
     if (req.url === "/healthz") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ status: "SERVING", service: "secret-store" }));
+      const response = buildSecretStoreHealthResponse();
+      const code = healthToHttpStatus(response.status);
+      res.writeHead(code, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(response));
     } else if (req.url === "/readyz") {
       const checks = await Promise.all([
         checkPostgres(() => repo.ping()),
       ]);
-      const response = buildHealthResponse("secret-store", SERVICE_VERSION, healthStartTime, checks);
+      const response = buildSecretStoreHealthResponse(checks);
       const code = healthToHttpStatus(response.status);
       res.writeHead(code, { "Content-Type": "application/json" });
       res.end(JSON.stringify(response));

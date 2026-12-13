@@ -171,9 +171,14 @@ describe("policy-plane HTTP /v1/data API", () => {
   it("serves /healthz and /readyz", async () => {
     const res = await fetch(`${baseUrl}/healthz`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { status: string; service: string };
+    const body = (await res.json()) as Record<string, unknown>;
     expect(body.status).toBe("SERVING");
     expect(body.service).toBe("policy-plane");
+    expect(typeof body.version).toBe("string");
+    expect(typeof body.uptime_s).toBe("number");
+    expect(typeof body.timestamp).toBe("string");
+    expect(body.circuit_breaker).toBe("CLOSED");
+    expect(typeof body.cache_size).toBe("number");
   });
 
   it("caches identical inputs (one OPA call for two requests)", async () => {
