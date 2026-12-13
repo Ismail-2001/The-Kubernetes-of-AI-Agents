@@ -301,6 +301,9 @@ jobs:
           chmod +x tests/integration.sh
           bash tests/integration.sh
 
+      - name: Build shared for security suite
+        run: npm run build -w @e-gaop/shared
+
       # ─── Namespace Isolation Suite (live gRPC via port-forward) ─────────────
       # Runs the previously skip-gated tests/security/namespace-isolation suite
       # against the live cluster. Expected to be RED until the documented
@@ -316,8 +319,15 @@ jobs:
             kubectl -n egaop port-forward "pod/${POD}" "${PORT}:${PORT}" >/dev/null 2>&1 &
           done
           sleep 8
+          service_token="$(kubectl get secret egaop-e-gaop-managed-secrets -n egaop \
+            -o jsonpath='{.data.internal-service-token}' | base64 --decode)"
+          if [ -z "$service_token" ]; then
+            echo "Managed internal service token is empty"
+            exit 1
+          fi
+          printf '::add-mask::%s\n' "$service_token"
           EGAOP_RUN_INTEGRATION_TESTS=1 \
-          EGAOP_INTERNAL_SERVICE_TOKEN="ci-internal-service-token-48-characters-long!!ok" \
+          EGAOP_INTERNAL_SERVICE_TOKEN="$service_token" \
             npx jest --config tests/jest.config.ts --selectProjects security --testTimeout=30000
 
       # ─── Collect Debug Info on Failure ────────────────────────────────────────
@@ -571,6 +581,36 @@ jobs:
               kubectl describe -n egaop "$pod"
               kubectl logs -n egaop "$pod" --all-containers=true --tail=100
               kubectl logs -n egaop "$pod" --all-containers=true --previous --tail=100
+            done
+
+            echo ""
+            echo "=== All Deployment Pod Logs (current and previous, tail=200) ==="
+            for deployment in $(kubectl get deployments -n egaop -o name); do
+              deployment_name="${deployment#deployment.apps/}"
+              selector="$(kubectl get "$deployment" -n egaop -o json | jq -r '
+                .spec.selector.matchLabels // {}
+                | to_entries
+                | map("\(.key)=\(.value)")
+                | join(",")')"
+              if [ -z "$selector" ]; then
+                echo "No matchLabels selector for deployment $deployment_name"
+                continue
+              fi
+              deployment_pods="$(kubectl get pods -n egaop -l "$selector" -o name)"
+              if [ -z "$deployment_pods" ]; then
+                echo "No pods found for deployment $deployment_name"
+                continue
+              fi
+              for pod in $deployment_pods; do
+                echo "=== Deployment $deployment_name pod $pod: current logs (tail=200) ==="
+                if ! kubectl logs "$pod" -n egaop --all-containers=true --tail=200; then
+                  echo "Current logs unavailable for deployment $deployment_name pod $pod"
+                fi
+                echo "=== Deployment $deployment_name pod $pod: previous logs (tail=200) ==="
+                if ! kubectl logs "$pod" -n egaop --all-containers=true --previous --tail=200; then
+                  echo "Previous logs unavailable for deployment $deployment_name pod $pod"
+                fi
+              done
             done
 
             echo ""
