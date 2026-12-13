@@ -1093,6 +1093,55 @@ spec:
         - { protocol: TCP, port: 7233 }
         - { protocol: TCP, port: 7243 }
 ---
+# Temporal namespace bootstrap egress: default-deny leaves the bootstrap Job
+# with no path to the frontend.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "e-gaop.fullname" . }}-temporal-namespace-egress-frontend
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal-namespace
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: temporal
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: frontend
+      ports:
+        - protocol: TCP
+          port: 7233
+---
+# Temporal frontend ingress for namespace bootstrap.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "e-gaop.fullname" . }}-temporal-namespace-ingress-frontend
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: temporal
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: temporal-namespace
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - protocol: TCP
+          port: 7233
+---
 # Schema/admin tools egress: jobs → postgres (already covered by temporal name label on schema pods)
 ---
 # Monitoring egress: prometheus/kube-state-metrics → kube-apiserver (k8s SD)
